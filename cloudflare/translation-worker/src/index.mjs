@@ -203,8 +203,15 @@ export default {
    },{rejectIfBusy:true});
    const raw=result?.choices?.[0]?.message?.content??result?.response;
    let parsed;
-   try{parsed=typeof raw==='string'?JSON.parse(raw):raw;}
-   catch{return response({error:'Invalid AI output'},502,allow);}
+   try{
+    // Some models wrap otherwise valid JSON in a single markdown fence.
+    // Accept only a whole-document JSON fence; no extra commentary or text.
+    if(typeof raw==='string'){
+     const text=raw.trim();
+     const fenced=text.match(/^\`\`\`(?:json)?\s*([\s\S]*?)\s*\`\`\`$/i);
+     parsed=JSON.parse(fenced?fenced[1]:text);
+    }else parsed=raw;
+   }catch{return response({error:'Invalid AI output'},502,allow);}
    if(!parsed||typeof parsed!=='object'||Array.isArray(parsed)||
       Object.keys(parsed).some(key=>!['translation','needsClarification'].includes(key))||
       typeof parsed.needsClarification!=='boolean')
