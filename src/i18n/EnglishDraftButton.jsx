@@ -8,8 +8,9 @@ import {externalEnglishEnabled,requestEnglishDraft,translationAccessUrl} from '@
 const sensitiveKinds=new Set(['quote_terms','quote_notes','event_notes','client_notes','schedule_notes','service_description','package_description']);
 export default function EnglishDraftButton({source,kind,onDraft,compact=false}){
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
- const [privacyReviewed,setPrivacyReviewed]=useState(false);
+ const [reviewedSource,setReviewedSource]=useState('');
  const sensitive=sensitiveKinds.has(kind);
+ const privacyReviewed=reviewedSource===source;
  if(!externalEnglishEnabled()||!source?.trim())return null;
  const run=async()=>{
   if(sensitive&&!privacyReviewed){
@@ -24,7 +25,7 @@ export default function EnglishDraftButton({source,kind,onDraft,compact=false}){
  return <div className="space-y-1">
   {sensitive&&<label className="flex items-start gap-2 text-xs text-muted-foreground">
    <input type="checkbox" className="mt-0.5 shrink-0" checked={privacyReviewed}
-    onChange={e=>{setPrivacyReviewed(e.target.checked);setError('');}}/>
+    onChange={e=>{setReviewedSource(e.target.checked?source:'');setError('');}}/>
    <span>I checked this text contains no private customer details. Send it to external AI for a draft only; I will verify the meaning, legal terms and numbers before saving.</span>
   </label>}
   <Button type="button" size="sm" variant="outline" disabled={busy||(sensitive&&!privacyReviewed)}
