@@ -51,6 +51,11 @@ test('rich English paragraphs may replace Hebrew lists without changing protecte
  assert.equal(l.translationPreservesProtectedContent(source,chosen.replace('musicians','נגנים')),false);
  assert.equal(l.translationPreservesProtectedContent(source,chosen+'<script>alert(1)</script>'),false);
  assert.equal(l.translationPreservesProtectedContent(source,chosen+'<p onclick="alert(1)">X</p>'),false);
+ assert.equal(l.translationPreservesProtectedContent(source,chosen+'<p style="position:fixed">Overlay</p>'),false);
+ assert.equal(l.translationPreservesProtectedContent(source,chosen+'<p style="color:url(https://example.test/tracker)">X</p>'),false);
+ assert.equal(l.translationPreservesProtectedContent(source,chosen+'<p style="text-align:left">Safe</p>'),true);
+ assert.equal(l.translationPreservesProtectedContent(source,chosen+'<iframe src="https://example.test"></iframe>'),false);
+ assert.equal(l.translationPreservesProtectedContent(source,chosen+'<p onmouseover="alert(1)">X</p>'),false);
 });
 test('protected numbers, links, placeholders and script cannot change',()=>{
  assert.equal(l.translationPreservesProtectedContent('4 נגנים במשך 45 דקות','4 musicians for 45 minutes'),true);
