@@ -6,12 +6,11 @@ import {externalEnglishEnabled,requestEnglishDraft,translationAccessUrl} from '@
 
 // Render only after a secure external endpoint has been configured.
 // This never saves content or starts a translation unless clicked.
-const sensitiveKinds=new Set(['quote_terms','quote_notes','event_notes','client_notes','schedule_notes','service_description','package_description']);
 export default function EnglishDraftButton({source,kind,onDraft,compact=false}){
  const {locale}=useLanguage();
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  const [reviewedSource,setReviewedSource]=useState('');
- const sensitive=sensitiveKinds.has(kind);
+ const sensitive=true; // Every draft sends source to an external provider; require explicit consent.
  const privacyReviewed=reviewedSource===source;
  if(!externalEnglishEnabled()||!source?.trim())return null;
  const run=async()=>{
@@ -28,7 +27,7 @@ export default function EnglishDraftButton({source,kind,onDraft,compact=false}){
   {sensitive&&<label className="flex items-start gap-2 text-xs text-muted-foreground">
    <input type="checkbox" className="mt-0.5 shrink-0" checked={privacyReviewed}
     onChange={e=>{setReviewedSource(e.target.checked?source:'');setError('');}}/>
-   <span>{locale==='en'?'I confirm this text contains no private customer details. Send it to external AI for a draft only; I will verify the meaning, legal terms and numbers before saving.':'בדקתי שאין בטקסט פרטים אישיים של לקוחות. אני מאשר לשלוח אותו ל־AI חיצוני לקבלת טיוטה בלבד, ואבדוק את המשמעות, התנאים והמספרים לפני שמירה.'}</span>
+   <span>{locale==='en'?'I reviewed this text and confirm it contains no private customer details. I consent to sending it to external AI for an unapproved draft. I will verify names, meaning, obligations, legal terms and numbers before saving.':'בדקתי שהטקסט אינו מכיל פרטים אישיים של לקוחות, ואני מאשר את שליחתו ל־AI חיצוני לקבלת טיוטה לא מאושרת בלבד. אבדוק שמות, משמעות, התחייבויות, סעיפים משפטיים ומספרים לפני שמירה.'}</span>
   </label>}
   <Button type="button" size="sm" variant="outline" disabled={busy||(sensitive&&!privacyReviewed)}
    onClick={run} className="h-8 gap-1"
