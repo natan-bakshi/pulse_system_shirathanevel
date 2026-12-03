@@ -1,9 +1,13 @@
-// External translation helper. Calls the independent Cloudflare Worker directly;
-// no Base44 integration credits or backend functions. This module is a no-op
-// until the protected Worker URL is deliberately configured and tested.
+// External translation helper. Calls the owner-only Cloudflare Access Worker directly;
+// no Base44 integration credits, paid fallback, or backend functions.
+// Translation is always a draft requiring explicit operator review.
 import {translationPreservesProtectedContent} from '../../base44/shared/quoteLocalization.ts';
 
-const endpoint=String(import.meta.env?.VITE_TRANSLATION_WORKER_URL||'').trim().replace(/\/$/,'');
+// Owner-approved L70 production pilot endpoint; the URL itself is not a secret.
+// Cloudflare Access verifies the operator before every translation request.
+// A build-time override remains available for staging or rollback.
+const DEFAULT_PROTECTED_ENDPOINT='https://pulse-translation-drafts.pulse-shirat-hanevel.workers.dev';
+const endpoint=String(import.meta.env?.VITE_TRANSLATION_WORKER_URL||DEFAULT_PROTECTED_ENDPOINT).trim().replace(/\/$/,'');
 export const externalEnglishEnabled=()=>{
  try{return !!endpoint && new URL(endpoint).protocol==='https:';}
  catch{return false;}
