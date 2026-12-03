@@ -6,9 +6,16 @@ workers_dev = false
 [ai]
 binding = "AI"
 
-[[kv_namespaces]]
-binding = "LIMITS"
-id = "REPLACE_WITH_CLOUDFLARE_KV_NAMESPACE_ID"
+# An atomic, SQLite-backed Durable Object controls the total 30 drafts
+# per UTC day across the app, including concurrent requests. KV is NOT safe
+# for quotas because its writes are eventually consistent.
+[[durable_objects.bindings]]
+name = "QUOTA"
+class_name = "TranslationQuota"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["TranslationQuota"]
 
 [vars]
 ALLOWED_ORIGIN = "https://pulse-system.base44.app"
