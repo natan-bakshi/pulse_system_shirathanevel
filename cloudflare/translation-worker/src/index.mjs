@@ -20,16 +20,28 @@ const response=(body,status,origin)=>new Response(JSON.stringify(body),{
  status,headers:{...hdr(origin),'Content-Type':'application/json;charset=utf-8'}
 });
 const tokens=(s,re)=>(String(s||'').match(re)||[]).sort().join('|');
+const structuralMarkup=s=>(String(s||'').match(/<[^>]*>/g)||[]).join('|');
+const renderedText=s=>String(s||'').replace(/<!--[\s\S]*?-->/g,'')
+ .replace(/<[^>]*>/g,' ')
+ .replace(/\[[^\[\]<>]{1,150}\]/g,' ')
+ .replace(/\{\{[^{}]+\}\}/g,' ')
+ .replace(/&#(?:x([0-9a-f]+)|(\d+));/gi,(_match,hex,decimal)=>{
+  const value=parseInt(hex||decimal,hex?16:10);
+  return value>0&&value<=0x10ffff?String.fromCodePoint(value):'';
+ });
 function validTranslation(source,value){
  if(typeof value!=='string'||!value.trim()||value.length>6000)return false;
- if(/<\s*(script|style|iframe|object|embed|form)\b|\bon\w+\s*=|javascript\s*:/i.test(value))return false;
- // The model may translate only text nodes, not tags, hrefs or attributes.
- if(tokens(source,/<[^>]*>/g)!==tokens(value,/<[^>]*>/g))return false;
+ if(/<\s*(script|style|iframe|object|embed|form)\b|\bon\w+\s*=|javascript\s*:/i.test(source+' '+value))return false;
+ // Protected lookup IDs can contain Hebrew in [brackets], but visible prose cannot.
+ if(/[\u0590-\u05ff]/.test(renderedText(value)))return false;
+ // Keep markup order, not merely an unordered bag of tags.
+ if(structuralMarkup(source)!==structuralMarkup(value))return false;
  const visible=s=>s.replace(/<[^>]*>/g,' ').replace(/&nbsp;/g,' ');
  const number=/\d+(?:[.,/]\d+)*(?:%|-\d+(?:[.,/]\d+)*)?/g;
  if(tokens(visible(source),number)!==tokens(visible(value),number))return false;
  if(tokens(source,/https?:\/\/[^\s"'<>]+/g)!==tokens(value,/https?:\/\/[^\s"'<>]+/g))return false;
  if(tokens(source,/\{\{?[^{}]+\}\}?/g)!==tokens(value,/\{\{?[^{}]+\}\}?/g))return false;
+ if(tokens(source,/\[[^\[\]<>]{1,150}\]/g)!==tokens(value,/\[[^\[\]<>]{1,150}\]/g))return false;
  return true;
 }
 let jwks=null,teamCached='';
@@ -79,9 +91,21 @@ export const __test={validTranslation,takeQuota};
 export default {
  async fetch(request,env){
   const allow=String(env.ALLOWED_ORIGIN||'https://pulse-system.base44.app');
+  const pathname=new URL(request.url).pathname;
+  // Owner opens this address in a first-party tab to complete Access login.
+  // It never accepts content, invokes AI or returns any user identifiers.
+  if(request.method==='GET'&&pathname==='/connect'&&!request.headers.get('Origin')){
+   try{await authenticatedSubject(request,env);}
+   catch{return new Response('Cloudflare Access authorization required.',{
+    status:401,headers:{'Content-Type':'text/plain;charset=utf-8','Cache-Control':'no-store'}
+   });}
+   return new Response('Translator access verified. Return to Pulse and retry the AI draft.',{
+    status:200,headers:{'Content-Type':'text/plain;charset=utf-8','Cache-Control':'no-store'}
+   });
+  }
   if(request.headers.get('Origin')!==allow)return response({error:'Origin not authorized'},403,allow);
   if(request.method==='OPTIONS')return new Response(null,{status:204,headers:hdr(allow)});
-  if(request.method!=='POST'||new URL(request.url).pathname!=='/translate')
+  if(request.method!=='POST'||pathname!=='/translate')
    return response({error:'Not found'},404,allow);
   if(!env.AI?.run)return response({error:'AI service is not configured'},503,allow);
   if(!(request.headers.get('Content-Type')||'').startsWith('application/json'))
@@ -97,8 +121,9 @@ export default {
   if(!body||typeof body!=='object'||Array.isArray(body)||
     Object.keys(body).some(key=>!['source','kind'].includes(key))||
     !KINDS.has(body.kind)||typeof body.source!=='string'||
-    !body.source.trim()||body.source.length>MAX_SOURCE_LENGTH)
-     return response({error:'Unsupported input'},400,allow);
+    !body.source.trim()||body.source.length>MAX_SOURCE_LENGTH||
+    !/[\u0590-\u05ff]/.test(body.source))
+     return response({error:'Unsupported Hebrew input'},400,allow);
   let quota;
   try{quota=await takeQuota(env,subject);}
   catch{return response({error:'Free usage tracking unavailable'},503,allow);}
@@ -110,11 +135,12 @@ export default {
     response_format:{type:'json_object'},temperature:0.15,
     max_completion_tokens:1500,chat_template_kwargs:{enable_thinking:false}
    },{rejectIfBusy:true});
-   const raw=result?.choices?.[0]?.message?.content||result?.response||'';
+   const raw=result?.choices?.[0]?.message?.content??result?.response;
    let parsed;
-   try{parsed=JSON.parse(raw);}
+   try{parsed=typeof raw==='string'?JSON.parse(raw):raw;}
    catch{return response({error:'Invalid AI output'},502,allow);}
-   if(!validTranslation(body.source,parsed?.translation))
+   if(!parsed||typeof parsed!=='object'||Array.isArray(parsed)||
+     Object.keys(parsed).length!==1||!validTranslation(body.source,parsed.translation))
     return response({error:'Draft failed source integrity checks'},422,allow);
    return response({translation:parsed.translation,kind:body.kind,
     approved:false,reviewRequired:true,remainingToday:quota.remaining},200,allow);
