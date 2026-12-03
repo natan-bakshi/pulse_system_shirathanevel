@@ -164,6 +164,25 @@ test('only Hebrew source is submitted for AI and model failures remain fail-clos
  unexpected.env.AI.run=async()=>({response:{translation:'Three musicians',action:'save automatically'}});
  assert.equal((await unexpected.send({kind:'service_name',source:'שלושה נגנים'})).status,422);
 });
+test('parallel requests share an atomic account-wide quota across two approved administrators',async()=>{
+ const f=setup({output:'4 musicians'});
+ const input={kind:'service_name',source:'4 נגנים'};
+ const requests=Array.from({length:50},(_,i)=>f.send(input,{
+  token:i%2===0?'signed-access-token':'signed-access-token-2'
+ }));
+ const results=await Promise.all(requests);
+ assert.equal(results.filter(r=>r.status===200).length,30);
+ assert.equal(results.filter(r=>r.status===429).length,20);
+ assert.equal(f.calls.length,30,'never exceed the shared account daily cap');
+ assert.equal(f.records.size,3,'one account counter plus one per administrator');
+});
+test('a failed atomic quota transaction fails closed without AI inference',async()=>{
+ const f=setup();
+ f.env.QUOTA={getByName:()=>({reserve:()=>{throw Error('storage unavailable')}})};
+ const result=await f.send({kind:'service_name',source:'4 נגנים'});
+ assert.equal(result.status,503);
+ assert.equal(f.calls.length,0);
+});
 test('CORS preflight stays origin-specific and cannot trigger paid inference or quota',async()=>{
  const f=setup();
  const allowed=await worker.default.fetch(new Request('https://cloudflare.example/translate',{
