@@ -169,7 +169,7 @@ test('ambiguous or unreviewable AI output blocks the document draft without savi
  f.env.AI.run=async()=>({response:{translation:'',needsClarification:true}});
  const response=await f.send({kind:'event_notes',source:'העלייה עוד לא סגורה'});
  assert.equal(response.status,422);
- assert.match((await response.json()).error,/ambiguous/i);
+ assert.match((await response.json()).error,/(?:ambiguous|unresolved)/i);
  const missing=setup();
  missing.env.AI.run=async()=>({response:{translation:'A Bar Mitzvah celebrant'}});
  assert.equal((await missing.send({kind:'event_notes',source:'חתן בר מצווה'})).status,422);
@@ -178,6 +178,22 @@ test('ambiguous or unreviewable AI output blocks the document draft without savi
  const good=await ok.send({kind:'event_notes',source:'חתן בר מצווה'});
  assert.equal(good.status,200);
  assert.equal((await good.json()).approved,false);
+});
+test('place names and Jewish terms have spelling guards, while unknown source facts block before AI',async()=>{
+ assert.equal(validTranslation('תהלוכה משער האשפות','Procession from Dung Gate'),true);
+ assert.equal(validTranslation('תהלוכה משער האשפות','Procession from Shaar HaAfshat'),false);
+ assert.equal(validTranslation('שער ציון ולא שער האשפות','Zion Gate, not Dung Gate'),true);
+ assert.equal(validTranslation('שער ציון ולא שער האשפות','Zion Gate, not Zion Gate'),false);
+ assert.equal(validTranslation('חתן בר המצווה','The Bar Mitzvah celebrant'),true);
+ assert.equal(validTranslation('חתן בר המצווה','The groom'),false);
+ assert.equal(validTranslation('ברכת כהנים','Birkat Kohanim'),true);
+ assert.equal(validTranslation('ברכת כהנים','The blessings'),false);
+ const f=setup();
+ const ambiguous=await f.send({kind:'event_notes',source:'עוד לא סגרנו איזה שער יהיה'});
+ assert.equal(ambiguous.status,422);
+ assert.match((await ambiguous.json()).error,/unresolved/i);
+ assert.equal(f.calls.length,0);
+ assert.equal(f.records.size,0,'Unresolved input must never reach the quota or AI');
 });
 test('parallel requests share an atomic account-wide quota across two approved administrators',async()=>{
  const f=setup({output:'4 musicians'});
