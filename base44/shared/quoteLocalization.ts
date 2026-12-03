@@ -72,9 +72,19 @@ export function translationPreservesProtectedContent(source:string,value:string)
     if(!match||!permitted.has(match[1].toLowerCase()))return false;
     const attrs=match[2].replace(/\/\s*$/,'').trim();
     if(/\bon[a-z]+\s*=|(?:javascript|vbscript|data):|expression\s*\(|url\s*\(|@import/i.test(attrs))return false;
-    // Formatting is fine; overlays, hidden content and other behavioral CSS
-    // are not permitted in customer-facing quote HTML.
-    if(/(?:^|;)\s*(?:position|z-index|transform|display|visibility|overflow|clip-path|pointer-events|filter|content)\s*:/i.test(attrs))return false;
+    // Permit presentation-only inline CSS, never overlays, hiding or external
+    // resources. Quill alignment and existing PDF typography remain supported.
+    const styles=[...attrs.matchAll(/\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)];
+    const safeProperties=/^(?:text-align|text-decoration|font-size|font-weight|font-style|font-family|color|background-color|line-height|letter-spacing|margin(?:-(?:top|right|bottom|left))?|padding(?:-(?:top|right|bottom|left))?|direction|white-space|page-break-(?:before|after|inside))$/i;
+    for(const style of styles){
+      for(const declaration of (style[1]||style[2]||'').split(';')){
+        if(!declaration.trim())continue;
+        const colon=declaration.indexOf(':');
+        if(colon<1||!safeProperties.test(declaration.slice(0,colon).trim()))return false;
+        const css=declaration.slice(colon+1).trim();
+        if(!css||/[<>\\]|(?:url|var|calc|expression)\s*\(|@import|!important|(?:javascript|data|vbscript):/i.test(css))return false;
+      }
+    }
     const unrecognized=attrs.replace(/\b(?:href|src|class|style|dir|align|title|target|rel|width|height|alt|data-text-align)\s*=\s*(?:"[^"]*"|'[^']*')/gi,'').trim();
     if(unrecognized)return false;
   }
