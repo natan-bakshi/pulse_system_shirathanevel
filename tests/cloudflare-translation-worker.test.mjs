@@ -195,6 +195,21 @@ test('place names and Jewish terms have spelling guards, while unknown source fa
  assert.equal(f.calls.length,0);
  assert.equal(f.records.size,0,'Unresolved input must never reach the quota or AI');
 });
+test('reviewed model switch can select Mistral without client-side model override',async()=>{
+ const f=setup({output:'Three musicians'});
+ f.env.TRANSLATION_MODEL='@cf/mistralai/mistral-small-3.1-24b-instruct';
+ const response=await f.send({kind:'service_name',source:'שלושה נגנים'});
+ assert.equal(response.status,200);
+ assert.equal(f.calls[0].model,'@cf/mistralai/mistral-small-3.1-24b-instruct');
+ assert.equal(f.calls[0].request.chat_template_kwargs,undefined);
+ assert.equal(f.calls[0].request.response_format,undefined);
+ const blocked=setup();
+ blocked.env.TRANSLATION_MODEL='@cf/openai/gpt-oss-120b';
+ const result=await blocked.send({kind:'service_name',source:'שלושה נגנים'});
+ assert.equal(result.status,503);
+ assert.equal(blocked.calls.length,0);
+ assert.equal(blocked.records.size,0);
+});
 test('parallel requests share an atomic account-wide quota across two approved administrators',async()=>{
  const f=setup({output:'4 musicians'});
  const input={kind:'service_name',source:'4 נגנים'};
