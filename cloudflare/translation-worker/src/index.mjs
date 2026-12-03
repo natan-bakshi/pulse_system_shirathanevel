@@ -30,11 +30,26 @@ const renderedText=s=>String(s||'').replace(/<!--[\s\S]*?-->/g,'')
   const value=parseInt(hex||decimal,hex?16:10);
   return value>0&&value<=0x10ffff?String.fromCodePoint(value):'';
  });
+// Exact Hebrew source markers guard distinct place names and religious terminology.
+// Never silently replace the user's wording with a guessed place or ceremony.
+const GLOSSARY_GUARDS=[
+ {source:/שער האשפות/u,target:/\bDung Gate\b/i},
+ {source:/שער ציון/u,target:/\bZion Gate\b/i},
+ {source:/רחבת הכותל/u,target:/\bWestern Wall Plaza\b/i},
+ {source:/הרובע היהודי/u,target:/\bJewish Quarter\b/i},
+ {source:/מעלה אדומים/u,target:/\bMa['’]?ale Adumim\b/i},
+ {source:/חתן (?:ה)?בר[ -]?מצווה/u,target:/\bBar Mitzvah (?:celebrant|boy)\b/i},
+ {source:/ברכת כהנים/u,target:/\b(?:Birkat Kohanim|Priestly Blessing)\b/i},
+ {source:/הנחת תפילין/u,target:/\b(?:tefillin|phylacteries)\b/i}
+];
+const unresolvedSource=s=>/(?:לא (?:ברור|בטוח|סגור|ידוע)|עוד לא (?:סגרנו|סגור|ידוע)|לא סגרנו|צריך לברר|לא זוכר|לא בטוחים)/u.test(renderedText(s));
 function validTranslation(source,value){
  if(typeof value!=='string'||!value.trim()||value.length>6000)return false;
  if(/<\s*(script|style|iframe|object|embed|form)\b|\bon\w+\s*=|javascript\s*:/i.test(source+' '+value))return false;
  // Protected lookup IDs can contain Hebrew in [brackets], but visible prose cannot.
  if(/[\u0590-\u05ff]/.test(renderedText(value)))return false;
+ if(GLOSSARY_GUARDS.some(guard=>guard.source.test(renderedText(source))&&!guard.target.test(renderedText(value))))return false;
+ if(/חתן (?:ה)?בר[ -]?מצווה/u.test(renderedText(source))&&/\bgroom\b/i.test(renderedText(value)))return false;
  // Keep markup order, not merely an unordered bag of tags.
  if(structuralMarkup(source)!==structuralMarkup(value))return false;
  const visible=s=>s.replace(/<[^>]*>/g,' ').replace(/&nbsp;/g,' ');
@@ -129,7 +144,7 @@ const PROMPT=[
  'Return ONLY JSON: {"translation":"English text","needsClarification":false}.',
  'No reasoning, explanations, markdown, side notes or additional keys.'
 ].join(' ');
-export const __test={validTranslation,takeQuota};
+export const __test={validTranslation,takeQuota,unresolvedSource};
 export default {
  async fetch(request,env){
   const allow=String(env.ALLOWED_ORIGIN||'https://pulse-system.base44.app');
@@ -166,6 +181,8 @@ export default {
     !body.source.trim()||body.source.length>MAX_SOURCE_LENGTH||
     !/[\u0590-\u05ff]/.test(body.source))
      return response({error:'Unsupported Hebrew input'},400,allow);
+  if(unresolvedSource(body.source))
+   return response({error:'Source contains unresolved event details; clarify Hebrew before translating.'},422,allow);
   let quota;
   try{quota=await takeQuota(env,subject);}
   catch{return response({error:'Free usage tracking unavailable'},503,allow);}
