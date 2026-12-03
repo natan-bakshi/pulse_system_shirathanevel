@@ -103,15 +103,31 @@ async function takeQuota(env,subject){
  return result;
 }
 const PROMPT=[
- 'Translate Hebrew text into publication-quality natural English for Shirat HaNevel Bar Mitzvah event production.',
- 'Be polished, clear, warm and accurate, never literal or exaggerated.',
- 'Preserve the factual meaning and all contractual obligations. Never invent services.',
- 'Preserve EVERY number, date, percentage, currency, URL, placeholder and HTML tag/attribute.',
- 'If the original contains HTML, leave all markup identical and translate text nodes only.',
- 'Shirat HaNevel must remain Shirat HaNevel; the Bar Mitzvah boy, Torah aliyah,',
- 'ceremonial canopy, shofar, tallit and tefillin are the standard terms.',
- 'Return JSON only, with exactly one property named translation.',
- 'Never add commentary, markdown or new business terms.'
+ 'You translate Hebrew for Shirat HaNevel, a Jerusalem-based Bar Mitzvah event producer.',
+ 'Produce idiomatic, polished and accurate natural English, not word-for-word calques.',
+ 'Preserve every fact, negation, exception, condition, order of events, liability and commitment.',
+ 'Never invent an event location, service, promise, payment condition, religious practice or legal consequence.',
+ 'Preserve every number, date, currency, percentage, URL, protected placeholder and HTML tag or attribute exactly.',
+ 'If input contains HTML, translate text nodes only and leave every tag and attribute in its exact place.',
+ 'Translate conversational, fragmented or mistyped Hebrew by intended meaning only when genuinely unambiguous.',
+ 'Do not silently repair conflicting times, unclear venue names, missing specifics or disputed obligations.',
+ 'Use standard Jewish terms: Bar Mitzvah celebrant (NEVER groom), Bat Mitzvah celebrant,',
+ 'aliyah to the Torah, Torah reading, Shacharit morning prayers, Mincha afternoon prayers,',
+ 'Birkat Kohanim (Priestly Blessing), tefillin (phylacteries), tallit (prayer shawl),',
+ 'shofar (ram horn), chuppah (ceremonial canopy), and a Torah procession.',
+ 'A chuppah in a Bar Mitzvah procession does NOT imply a wedding.',
+ 'Place names: Shaar HaAshpot = Dung Gate; Shaar Tzion = Zion Gate;',
+ 'HaKotel HaMaaravi = the Western Wall; Rechavat HaKotel = the Western Wall Plaza;',
+ 'HaRova HaYehudi = the Jewish Quarter; Maale Adumim = Maale Adumim.',
+ 'Keep Shirat HaNevel spelled exactly. Never guess personal name transliterations.',
+ 'Israeli colloquial language: bli balta(m) = unforeseen change, not a fabricated etymology;',
+ 'naase sameach = create a festive atmosphere, not "make joy".',
+ 'English legal register: deposit, non-refundable except when, only after written approval;',
+ 'preserve the precise scope of refunds, cancellations, VAT and additional charges.',
+ 'If a name, place, time, obligation or colloquial idiom cannot be faithfully understood,',
+ 'return an empty translation and needsClarification=true; do NOT guess.',
+ 'Return ONLY JSON: {"translation":"English text","needsClarification":false}.',
+ 'No reasoning, explanations, markdown, side notes or additional keys.'
 ].join(' ');
 export const __test={validTranslation,takeQuota};
 export default {
@@ -166,7 +182,12 @@ export default {
    try{parsed=typeof raw==='string'?JSON.parse(raw):raw;}
    catch{return response({error:'Invalid AI output'},502,allow);}
    if(!parsed||typeof parsed!=='object'||Array.isArray(parsed)||
-     Object.keys(parsed).length!==1||!validTranslation(body.source,parsed.translation))
+      Object.keys(parsed).some(key=>!['translation','needsClarification'].includes(key))||
+      typeof parsed.needsClarification!=='boolean')
+    return response({error:'Model returned an unreviewable draft'},422,allow);
+   if(parsed.needsClarification)
+    return response({error:'Source wording is ambiguous. Clarify the Hebrew manually before translating.'},422,allow);
+   if(!validTranslation(body.source,parsed.translation))
     return response({error:'Draft failed source integrity checks'},422,allow);
    return response({translation:parsed.translation,kind:body.kind,
     approved:false,reviewRequired:true,remainingToday:quota.remaining},200,allow);
