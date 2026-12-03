@@ -307,9 +307,13 @@ export default function EventQuoteEnglishDialog({open,onOpenChange,event,eventSe
   const fragments=hebrewTextNodesInTranslation(val);
   return <div key={f.hash} className="space-y-2">
    <Label className="text-xs">{f.label}</Label>
-   <p dir="rtl" className="text-xs text-muted-foreground break-words">
-     {f.source.replace(/<[^>]*>/g,' ').slice(0,350)}
-   </p>
+   <details dir="rtl" className="rounded-md border p-2 text-xs">
+     <summary className="cursor-pointer font-medium">{locale==='en'?'Show full Hebrew source':'הצג את המקור המלא בעברית'}</summary>
+     <p className="mt-2 whitespace-pre-wrap break-words text-muted-foreground">{f.source
+       .replace(/<li\b[^>]*>/gi,' • ').replace(/<\/(?:li|p|div|h[1-6])\s*>/gi,'\n')
+       .replace(/<br\s*\/?>/gi,'\n').replace(/<[^>]*>/g,' ')
+       .replace(/&nbsp;/gi,' ').trim()}</p>
+   </details>
    {fragments.length>0&&<div className="rounded-md border border-amber-300 bg-amber-50 p-3 space-y-3" role="group">
      <p className="font-medium text-sm text-amber-950">{locale==='en'?'Untranslated Hebrew found inside an existing English translation. Fix just the marked text below, or edit the full text.':'נמצא טקסט בעברית בתוך תרגום אנגלי קיים. אפשר לתקן רק את הקטע המסומן, בלי לערוך את המסמך כולו.'}</p>
      {fragments.map((fragment,i)=>{
