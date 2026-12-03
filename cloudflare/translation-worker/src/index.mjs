@@ -2,7 +2,12 @@
 // Not enabled in Pulse until an owner-controlled Access account is connected.
 import {jwtVerify,createRemoteJWKSet} from 'jose';
 import {DurableObject} from 'cloudflare:workers';
-const MODEL='@cf/google/gemma-4-26b-a4b-it';
+// Keep models on a reviewed allowlist; experiment on synthetic text before switching.
+const APPROVED_MODEL_IDS=new Set([
+ '@cf/google/gemma-4-26b-a4b-it',
+ '@cf/mistralai/mistral-small-3.1-24b-instruct'
+]);
+const DEFAULT_MODEL='@cf/google/gemma-4-26b-a4b-it';
 const KINDS=new Set([
  'service_name','service_description','package_name','package_description',
  'quote_intro','quote_terms','quote_notes','event_name','event_location',
@@ -165,6 +170,8 @@ export default {
   if(request.method!=='POST'||pathname!=='/translate')
    return response({error:'Not found'},404,allow);
   if(!env.AI?.run)return response({error:'AI service is not configured'},503,allow);
+  const model=String(env.TRANSLATION_MODEL||DEFAULT_MODEL);
+  if(!APPROVED_MODEL_IDS.has(model))return response({error:'Translator model not permitted'},503,allow);
   if(!(request.headers.get('Content-Type')||'').startsWith('application/json'))
    return response({error:'JSON required'},415,allow);
   if(Number(request.headers.get('Content-Length')||0)>10000)
@@ -188,11 +195,11 @@ export default {
   catch{return response({error:'Free usage tracking unavailable'},503,allow);}
   if(!quota.allowed)return response({error:'Daily free translation quota reached'},429,allow);
   try{
-   const result=await env.AI.run(MODEL,{
+   const result=await env.AI.run(model,{
     messages:[{role:'system',content:PROMPT},
       {role:'user',content:'Type: '+body.kind+'\nHebrew source:\n'+body.source}],
-    response_format:{type:'json_object'},temperature:0.15,
-    max_completion_tokens:1500,chat_template_kwargs:{enable_thinking:false}
+    ...(model===DEFAULT_MODEL?{response_format:{type:'json_object'},chat_template_kwargs:{enable_thinking:false}}:{}),
+    temperature:0.1,max_completion_tokens:1200
    },{rejectIfBusy:true});
    const raw=result?.choices?.[0]?.message?.content??result?.response;
    let parsed;
