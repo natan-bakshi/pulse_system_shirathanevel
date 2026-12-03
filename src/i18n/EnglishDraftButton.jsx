@@ -25,6 +25,6 @@ export default function EnglishDraftButton({source,kind,onDraft,compact=false}){
    <p>{error}</p>
    {(error.includes("Access")||error.includes("authentication")||error.includes("unavailable"))&&translationAccessUrl()&&
     <a href={translationAccessUrl()} target="_blank" rel="noopener noreferrer" className="block underline underline-offset-2">Open secure translator login, then retry</a>}
-  </div>
+  </div>}
  </div>;
 }
