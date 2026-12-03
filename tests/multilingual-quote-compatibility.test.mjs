@@ -42,6 +42,16 @@ test('approved source-exact translations and no mutation',()=>{
    'Shirat HaNevel Four-Piece Band');
  assert.equal(JSON.stringify(sample),original);
 });
+test('rich English paragraphs may replace Hebrew lists without changing protected data',()=>{
+ const source='<p>הלהקה תנגן:</p><ul><li>3 נגנים</li><li>45 דקות</li></ul>';
+ const chosen='<p>The band will perform:</p><p>3 musicians</p><p>45 minutes</p>';
+ assert.equal(l.translationPreservesProtectedContent(source,chosen),true);
+ assert.equal(l.translationFormattingDiffers(source,chosen),true);
+ assert.equal(l.translationPreservesProtectedContent(source,chosen.replace('45 minutes','46 minutes')),false);
+ assert.equal(l.translationPreservesProtectedContent(source,chosen.replace('musicians','נגנים')),false);
+ assert.equal(l.translationPreservesProtectedContent(source,chosen+'<script>alert(1)</script>'),false);
+ assert.equal(l.translationPreservesProtectedContent(source,chosen+'<p onclick="alert(1)">X</p>'),false);
+});
 test('protected numbers, links, placeholders and script cannot change',()=>{
  assert.equal(l.translationPreservesProtectedContent('4 נגנים במשך 45 דקות','4 musicians for 45 minutes'),true);
  assert.equal(l.translationPreservesProtectedContent('4 נגנים','5 musicians'),false);
