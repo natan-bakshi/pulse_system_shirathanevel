@@ -38,7 +38,7 @@ const GLOSSARY_GUARDS=[
  {source:/רחבת הכותל/u,target:/\bWestern Wall Plaza\b/i},
  {source:/הרובע היהודי/u,target:/\bJewish Quarter\b/i},
  {source:/מעלה אדומים/u,target:/\bMa['’]?ale Adumim\b/i},
- {source:/חתן (?:ה)?בר[ -]?מצווה/u,target:/\bBar Mitzvah (?:celebrant|boy)\b/i},
+ {source:/חתן\s+ה?בר[\s-]*ה?מצווה/u,target:/\bBar Mitzvah (?:celebrant|boy)\b/i},
  {source:/ברכת כהנים/u,target:/\b(?:Birkat Kohanim|Priestly Blessing)\b/i},
  {source:/הנחת תפילין/u,target:/\b(?:tefillin|phylacteries)\b/i}
 ];
@@ -49,7 +49,7 @@ function validTranslation(source,value){
  // Protected lookup IDs can contain Hebrew in [brackets], but visible prose cannot.
  if(/[\u0590-\u05ff]/.test(renderedText(value)))return false;
  if(GLOSSARY_GUARDS.some(guard=>guard.source.test(renderedText(source))&&!guard.target.test(renderedText(value))))return false;
- if(/חתן (?:ה)?בר[ -]?מצווה/u.test(renderedText(source))&&/\bgroom\b/i.test(renderedText(value)))return false;
+ if(/חתן\s+ה?בר[\s-]*ה?מצווה/u.test(renderedText(source))&&/\bgroom\b/i.test(renderedText(value)))return false;
  // Keep markup order, not merely an unordered bag of tags.
  if(structuralMarkup(source)!==structuralMarkup(value))return false;
  const visible=s=>s.replace(/<[^>]*>/g,' ').replace(/&nbsp;/g,' ');
