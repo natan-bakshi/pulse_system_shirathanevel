@@ -8,6 +8,9 @@ export const externalEnglishEnabled=()=>{
  try{return !!endpoint && new URL(endpoint).protocol==='https:';}
  catch{return false;}
 };
+// Access authentication happens on the first-party protected Worker origin.
+// This URL does not include any source text or private event data.
+export const translationAccessUrl=()=>externalEnglishEnabled()?endpoint+'/connect':null;
 export class TranslationDraftError extends Error{
  constructor(message,code){super(message);this.code=code;}
 }
