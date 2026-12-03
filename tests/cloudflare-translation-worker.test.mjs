@@ -1,19 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
+import {DatabaseSync} from 'node:sqlite';
 
 const compiled=await build({
  entryPoints:['cloudflare/translation-worker/src/index.mjs'],
  bundle:true,platform:'neutral',format:'esm',write:false,
- plugins:[{name:'mock-jose',setup(plugin){
-  plugin.onResolve({filter:/^jose$/},()=>({path:'jose',namespace:'virtual'}));
-  plugin.onLoad({filter:/.*/,namespace:'virtual'},()=>({contents:[
+ plugins:[{name:'mock-cloudflare-runtime',setup(plugin){
+  plugin.onResolve({filter:/^(jose|cloudflare:workers)$/},args=>({path:args.path,namespace:'virtual'}));
+  plugin.onLoad({filter:/./,namespace:'virtual'},args=>({contents:args.path==='jose'?[
    "export const createRemoteJWKSet=()=>({});",
    "export async function jwtVerify(token,_keys,_opts){",
-   " if(token!=='signed-access-token')throw Error('Invalid signature');",
-   " return {payload:{sub:'verified-subject',email:'admin@example.com'}};",
+   " if(!['signed-access-token','signed-access-token-2'].includes(token))throw Error('Invalid signature');",
+   " return {payload:{sub:token==='signed-access-token'?'verified-subject':'second-subject',email:token==='signed-access-token'?'admin@example.com':'admin2@example.com'}};",
    "}"
-  ].join('\n')}));
+  ].join('\n'):"export class DurableObject {constructor(ctx,env){this.ctx=ctx;this.env=env;}}"}));
  }}]
 });
 const worker=await import('data:text/javascript;base64,'+Buffer.from(compiled.outputFiles[0].text).toString('base64'));
@@ -21,12 +22,27 @@ const {validTranslation}=worker.__test;
 
 const origin='https://pulse-system.base44.app';
 function setup({email=true,output='A four-piece live band, performing for 45 minutes.'}={}){
- const records=new Map();
+ const db=new DatabaseSync(':memory:');
+ const context={storage:{
+  sql:{exec:(sql,...params)=>{
+   const statement=db.prepare(sql);
+   if(/^\s*SELECT\b/i.test(sql))return {toArray:()=>statement.all(...params)};
+   statement.run(...params);
+   return {toArray:()=>[]};
+  }},
+  transactionSync(callback){
+   db.exec('BEGIN IMMEDIATE');
+   try{const result=callback();db.exec('COMMIT');return result;}
+   catch(error){db.exec('ROLLBACK');throw error;}
+  }
+ }};
+ const quota=new worker.TranslationQuota(context,{});
+ const records={get size(){return db.prepare('SELECT count(*) AS n FROM daily_usage').get().n;}};
  const calls=[];
  const env={
   ALLOWED_ORIGIN:origin,ACCESS_TEAM:'example-team',
-  ACCESS_AUD:'example-audience',ALLOWED_EMAILS:email?'admin@example.com':'nobody@example.com',
-  LIMITS:{get:async key=>records.get(key)||null,put:async(key,value)=>{records.set(key,value);}},
+  ACCESS_AUD:'example-audience',ALLOWED_EMAILS:email?'admin@example.com,admin2@example.com':'nobody@example.com',
+  QUOTA:{getByName:()=>({reserve:subjectHash=>quota.reserve(subjectHash)})},
   AI:{run:async(model,request)=>{
    calls.push({model,request});
    return {choices:[{message:{content:JSON.stringify({translation:output})}}]};
@@ -77,7 +93,7 @@ test('authorized output is a draft only and does not write business data',async(
  assert.equal(payload.reviewRequired,true);
  assert.equal(f.calls.length,1);
  assert.equal(f.calls[0].model,'@cf/google/gemma-4-26b-a4b-it');
- assert.equal(f.records.size,1,'only the quota counter is persisted in KV');
+ assert.equal(f.records.size,2,'only account and user quota counters are stored in SQLite');
 });
 test('free quota fails closed and never calls paid models',async()=>{
  const f=setup({output:'4 musicians'});
@@ -94,8 +110,8 @@ test('invalid models and untrusted inputs fail before any business output',async
  assert.equal((await f.send({kind:'service_name',source:'4 נגנים',role:'admin'})).status,400);
  assert.equal(f.calls.length,1);
 });
-test('missing free-tier KV disables service, never bypasses the quota gate',async()=>{
- const f=setup();delete f.env.LIMITS;
+test('missing atomic quota store disables service, never bypasses the quota gate',async()=>{
+ const f=setup();delete f.env.QUOTA;
  assert.equal((await f.send({kind:'service_name',source:'4 נגנים'})).status,503);
  assert.equal(f.calls.length,0);
 });
