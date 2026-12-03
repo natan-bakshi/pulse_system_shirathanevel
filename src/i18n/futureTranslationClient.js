@@ -18,6 +18,25 @@ export const translationAccessUrl=()=>externalEnglishEnabled()?endpoint+'/connec
 export class TranslationDraftError extends Error{
  constructor(message,code){super(message);this.code=code;}
 }
+// Friendly errors on the live L70 pilot, without exposing customer text or JWTs.
+// Failures must never silently store a draft or retry a quota-consuming AI call.
+export function englishDraftErrorMessage(error,locale='he'){
+ if(locale==='en')return error?.message||'Translation draft unavailable';
+ const code=error?.code;
+ if(code==='missing_source')return 'יש להזין תחילה את הטקסט המקורי בעברית.';
+ if(code==='too_long')return 'הטקסט ארוך מדי לבקשת תרגום אחת (עד 2,500 תווים).';
+ if(code==='not_configured')return 'המתרגם עדיין אינו מחובר.';
+ if(code===401||code===403||code==='network')
+  return 'לא ניתן לאמת את ההתחברות למתרגם. פתח את קישור ההתחברות המאובטחת ונסה שוב. ייתכן שדפדפן האייפון חוסם את החיבור.';
+ if(code===429)return 'הגעת למכסת התרגומים החינמית להיום (עד 30 בקשות). אפשר להמשיך בתרגום ידני.';
+ if(code===422)return 'המתרגם לא הצליח לספק נוסח נאמן ובטוח. בדוק פרטים לא ברורים או ניסוח רגיש וערוך באנגלית ידנית.';
+ if(code===400||code===413||code===415)return 'הטקסט אינו תקין לתרגום אוטומטי. נסה טקסט עברי קצר יותר.';
+ if(code===502||code===503||code==='timeout')
+  return 'שירות התרגום אינו זמין כרגע או החזיר תשובה לא תקינה. המקור לא השתנה; אפשר להמשיך ידנית.';
+ if(code==='invalid_translation'||code==='invalid_response')
+  return 'הטיוטה נפסלה בבדיקות תקינות. המקור נשמר ללא שינוי; יש לבדוק את התרגום ידנית.';
+ return 'לא הצלחנו להציע תרגום. הטקסט המקורי לא השתנה.';
+}
 export async function requestEnglishDraft({source,kind}){
  if(!externalEnglishEnabled())
   throw new TranslationDraftError('The external translator is not connected yet','not_configured');
