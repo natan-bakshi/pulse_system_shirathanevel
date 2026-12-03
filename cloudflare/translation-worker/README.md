@@ -52,6 +52,29 @@ no production endpoint was configured, and no Workers AI inference was run**.
 The Base44 client remains disabled until a verified, protected deployment is
 available. Existing L80 live device and signed-PDF acceptance also remains open.
 
+## Model selection and research (2026-12-03)
+`TRANSLATION_MODEL` is a server-side optional variable. The safe default remains
+`@cf/google/gemma-4-26b-a4b-it`; an explicitly allowlisted alternative is
+`@cf/mistralai/mistral-small-3.1-24b-instruct`. The model ID cannot be chosen
+by browser request. Do **not** select Mistral in production just because an
+isolated sentence looked better: sample translations have shown tense errors
+and incorrect place names in both models. Mistral requires an ordinary
+chat schema without Gemma's `chat_template_kwargs` flags; its non-JSON output
+will be rejected rather than saved. See the existing multilingual plan L70.
+
+A **36-case, fully synthetic** evaluation corpus lives in
+`tests/fixtures/he-en-translation-l70.json`, with draft reference translations
+and critical words/risks. These are candidate evaluation references, **not
+expert-certified contractual translations**. Evaluate complete source meaning,
+particularly negations, tense, gate names and theological words, with a
+bilingual reviewer before enabling either model for customer-facing text.
+
+Offline options under research: MADLAD-400-3B-MT (Apache-2.0) is available as
+an open-weight model, but is NOT installed or tested in this Base44 app and
+requires meaningful local RAM/CPU/GPU and a separate runtime. NLLB-200
+(CC-BY-NC) is not appropriate for a commercial production deployment.
+Neither is represented as a turnkey free, production-grade legal translator.
+
 ## Activation verification checklist
 
 1. Enable Cloudflare Zero Trust Access under the intended free plan; restrict a
