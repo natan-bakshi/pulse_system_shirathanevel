@@ -41,7 +41,7 @@ export default function EnglishDraftButton({source,kind,onDraft,compact=false}){
   </a>
   {error&&<div role="alert" className="text-xs text-destructive space-y-1">
    <p>{locale==='he'&&error==='Translation draft unavailable'?'שירות התרגום אינו זמין כרגע.':error}</p>
-   {error&&translationAccessUrl()&&
+   {error&&/התחברות|חיבור|Access|authentication|unavailable|network|login/i.test(error)&&translationAccessUrl()&&
     <a href={translationAccessUrl()} target="_blank" rel="noopener noreferrer" className="block underline underline-offset-2">{locale==='en'?'Open secure translator login, then retry':'פתח התחברות מאובטחת למתרגם ונסה שוב'}</a>}
   </div>}
  </div>;
