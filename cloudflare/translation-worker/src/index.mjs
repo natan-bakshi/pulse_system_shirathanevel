@@ -1,6 +1,7 @@
 // Cloudflare Free Workers AI translation draft service.
 // Not enabled in Pulse until an owner-controlled Access account is connected.
 import {jwtVerify,createRemoteJWKSet} from 'jose';
+import {DurableObject} from 'cloudflare:workers';
 const MODEL='@cf/google/gemma-4-26b-a4b-it';
 const KINDS=new Set([
  'service_name','service_description','package_name','package_description',
@@ -65,16 +66,41 @@ async function authenticatedSubject(request,env){
  if(!approved.includes(email)||!payload.sub)throw Error('User not approved');
  return String(payload.sub);
 }
+// One object coordinates this application's small free-tier translation budget.
+// Its SQLite transaction covers both the account-wide and individual limits.
+export class TranslationQuota extends DurableObject {
+ constructor(ctx,env){
+  super(ctx,env);
+  this.ctx.storage.sql.exec(
+   'CREATE TABLE IF NOT EXISTS daily_usage (day TEXT NOT NULL, subject TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(day,subject))'
+  );
+ }
+ async reserve(subjectHash){
+  if(!/^[a-f0-9]{64}$/.test(subjectHash))throw Error('Invalid quota subject');
+  const day=new Date().toISOString().slice(0,10);
+  const sql=this.ctx.storage.sql;
+  return this.ctx.storage.transactionSync(()=>{
+   const account=sql.exec('SELECT used FROM daily_usage WHERE day=? AND subject=?',day,'account').toArray()[0]?.used||0;
+   const personal=sql.exec('SELECT used FROM daily_usage WHERE day=? AND subject=?',day,subjectHash).toArray()[0]?.used||0;
+   if(account>=DAILY_LIMIT||personal>=DAILY_LIMIT)return {allowed:false,remaining:0};
+   for(const subject of ['account',subjectHash])
+    sql.exec('INSERT INTO daily_usage(day,subject,used) VALUES(?,?,1) ON CONFLICT(day,subject) DO UPDATE SET used=used+1',day,subject);
+   // Keep only the last seven UTC days. No raw email, customer text or IP is stored.
+   const cutoff=new Date(Date.now()-7*86400000).toISOString().slice(0,10);
+   sql.exec('DELETE FROM daily_usage WHERE day<?',cutoff);
+   return {allowed:true,remaining:Math.min(DAILY_LIMIT-account-1,DAILY_LIMIT-personal-1)};
+  });
+ }
+}
 async function takeQuota(env,subject){
- if(!env.LIMITS?.get||!env.LIMITS?.put)throw Error('Quota KV missing');
+ if(!env.QUOTA?.getByName)throw Error('Strong quota store missing');
  const bytes=new TextEncoder().encode(subject);
  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)))
   .map(v=>v.toString(16).padStart(2,'0')).join('');
- const key='pulse-english-drafts-v1:'+new Date().toISOString().slice(0,10)+':'+hash;
- const count=Number(await env.LIMITS.get(key)||0);
- if(!Number.isFinite(count)||count>=DAILY_LIMIT)return {allowed:false,remaining:0};
- await env.LIMITS.put(key,String(count+1),{expirationTtl:172800});
- return {allowed:true,remaining:DAILY_LIMIT-count-1};
+ const result=await env.QUOTA.getByName('pulse-english-drafts-account-v1').reserve(hash);
+ if(typeof result?.allowed!=='boolean'||!Number.isInteger(result.remaining)||
+    result.remaining<0||result.remaining>=DAILY_LIMIT)throw Error('Invalid quota result');
+ return result;
 }
 const PROMPT=[
  'Translate Hebrew text into publication-quality natural English for Shirat HaNevel Bar Mitzvah event production.',
