@@ -72,6 +72,9 @@ export function translationPreservesProtectedContent(source:string,value:string)
     if(!match||!permitted.has(match[1].toLowerCase()))return false;
     const attrs=match[2].replace(/\/\s*$/,'').trim();
     if(/\bon[a-z]+\s*=|(?:javascript|vbscript|data):|expression\s*\(|url\s*\(|@import/i.test(attrs))return false;
+    // Formatting is fine; overlays, hidden content and other behavioral CSS
+    // are not permitted in customer-facing quote HTML.
+    if(/(?:^|;)\s*(?:position|z-index|transform|display|visibility|overflow|clip-path|pointer-events|filter|content)\s*:/i.test(attrs))return false;
     const unrecognized=attrs.replace(/\b(?:href|src|class|style|dir|align|title|target|rel|width|height|alt|data-text-align)\s*=\s*(?:"[^"]*"|'[^']*')/gi,'').trim();
     if(unrecognized)return false;
   }
