@@ -35,6 +35,10 @@ export default function EnglishDraftButton({source,kind,onDraft,compact=false}){
     {busy?<Loader2 className="h-3.5 w-3.5 animate-spin"/>:<Languages className="h-3.5 w-3.5"/>}
     {locale==='en'?(compact?'AI draft':'Suggest English wording'):(compact?'טיוטת AI':'הצע תרגום לאנגלית')}
   </Button>
+  <a href={translationAccessUrl()} target="_blank" rel="noopener noreferrer"
+   className="inline-block text-xs text-muted-foreground underline underline-offset-2">
+   {locale==='en'?'Secure translator login (first use)':'התחברות מאובטחת למתרגם (בשימוש ראשון)'}
+  </a>
   {error&&<div role="alert" className="text-xs text-destructive space-y-1">
    <p>{locale==='he'&&error==='Translation draft unavailable'?'שירות התרגום אינו זמין כרגע.':error}</p>
    {(error.includes("Access")||error.includes("authentication")||error.includes("unavailable"))&&translationAccessUrl()&&
