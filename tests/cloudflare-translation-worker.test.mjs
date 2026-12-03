@@ -99,3 +99,66 @@ test('missing free-tier KV disables service, never bypasses the quota gate',asyn
  assert.equal((await f.send({kind:'service_name',source:'4 נגנים'})).status,503);
  assert.equal(f.calls.length,0);
 });
+test('manual Access login check is read-only, requires verified identity and has no CORS leak',async()=>{
+ const f=setup();
+ const url='https://cloudflare.example/connect';
+ const unauthenticated=await worker.default.fetch(new Request(url),f.env);
+ assert.equal(unauthenticated.status,401);
+ const request=new Request(url,{headers:{'Cf-Access-Jwt-Assertion':'signed-access-token'}});
+ const allowed=await worker.default.fetch(request,f.env);
+ assert.equal(allowed.status,200);
+ assert.match(await allowed.text(),/access verified/i);
+ assert.equal(allowed.headers.get('Cache-Control'),'no-store');
+ assert.equal(allowed.headers.get('Access-Control-Allow-Origin'),null);
+ assert.equal(f.calls.length,0);
+ assert.equal(f.records.size,0);
+ const forbidden=await worker.default.fetch(new Request(url,{
+  headers:{Origin:'https://evil.test','Cf-Access-Jwt-Assertion':'signed-access-token'}
+ }),f.env);
+ assert.equal(forbidden.status,403);
+});
+test('reviewed drafts must preserve protected lookup IDs, ordered markup and English-only visible text',()=>{
+ assert.equal(validTranslation(
+  '<p>שלום</p><ul><li>ברוכים</li></ul>',
+  '<p>Welcome</p><ul><li>Friends</li></ul>'),true);
+ assert.equal(validTranslation(
+  '<p>שלום</p><ul><li>ברוכים</li></ul>',
+  '<ul><li>Friends</li></ul><p>Welcome</p>'),false,
+  'Reordering tags changes layout even if every tag is still present');
+ assert.equal(validTranslation('אירוע [סוג_האירוע_123]',
+   'Event [סוג_האירוע_123]'),true,'Opaque IDs are not translated');
+ assert.equal(validTranslation('אירוע [סוג_האירוע_123]',
+   'Event [event_type_123]'),false,'Opaque lookup IDs must not change');
+ assert.equal(validTranslation('<p>שלום</p>','<p>Welcome שלום</p>'),false);
+ assert.equal(validTranslation('<p>שלום</p>','<p>Welcome &#x5E9;&#x5DC;&#x5D5;&#x5DD;</p>'),false,
+  'Entity-encoded Hebrew still renders as Hebrew');
+ assert.equal(validTranslation('שלום','<p>Hello</p>'),false);
+});
+test('only Hebrew source is submitted for AI and model failures remain fail-closed',async()=>{
+ const f=setup();
+ assert.equal((await f.send({kind:'service_name',source:'Plain English'})).status,400);
+ assert.equal(f.calls.length,0);
+ f.env.AI.run=async()=>({choices:[{message:{content:'not JSON'}}]});
+ const malformed=await f.send({kind:'service_name',source:'שלושה נגנים'});
+ assert.equal(malformed.status,502);
+ const objectOutput=setup();
+ objectOutput.env.AI.run=async()=>({response:{translation:'Three musicians'}});
+ assert.equal((await objectOutput.send({kind:'service_name',source:'שלושה נגנים'})).status,200);
+ const unexpected=setup();
+ unexpected.env.AI.run=async()=>({response:{translation:'Three musicians',action:'save automatically'}});
+ assert.equal((await unexpected.send({kind:'service_name',source:'שלושה נגנים'})).status,422);
+});
+test('CORS preflight stays origin-specific and cannot trigger paid inference or quota',async()=>{
+ const f=setup();
+ const allowed=await worker.default.fetch(new Request('https://cloudflare.example/translate',{
+  method:'OPTIONS',headers:{Origin:origin}
+ }),f.env);
+ assert.equal(allowed.status,204);
+ assert.equal(allowed.headers.get('Access-Control-Allow-Origin'),origin);
+ const forbidden=await worker.default.fetch(new Request('https://cloudflare.example/translate',{
+  method:'OPTIONS',headers:{Origin:'https://evil.test'}
+ }),f.env);
+ assert.equal(forbidden.status,403);
+ assert.equal(f.calls.length,0);
+ assert.equal(f.records.size,0);
+});
