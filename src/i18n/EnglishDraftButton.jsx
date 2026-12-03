@@ -1,7 +1,7 @@
 import React,{useState} from 'react';
 import {Languages,Loader2} from 'lucide-react';
 import {Button} from '@/components/ui/button';
-import {externalEnglishEnabled,requestEnglishDraft} from '@/i18n/futureTranslationClient';
+import {externalEnglishEnabled,requestEnglishDraft,translationAccessUrl} from '@/i18n/futureTranslationClient';
 
 // Render only after a secure external endpoint has been configured.
 // This never saves content or starts a translation unless clicked.
@@ -21,6 +21,10 @@ export default function EnglishDraftButton({source,kind,onDraft,compact=false}){
     {busy?<Loader2 className="h-3.5 w-3.5 animate-spin"/>:<Languages className="h-3.5 w-3.5"/>}
     {compact?'AI draft':'Suggest English wording'}
   </Button>
-  {error&&<p role="alert" className="text-xs text-destructive">{error}</p>}
+  {error&&<div role="alert" className="text-xs text-destructive space-y-1">
+   <p>{error}</p>
+   {(error.includes("Access")||error.includes("authentication")||error.includes("unavailable"))&&translationAccessUrl()&&
+    <a href={translationAccessUrl()} target="_blank" rel="noopener noreferrer" className="block underline underline-offset-2">Open secure translator login, then retry</a>}
+  </div>
  </div>;
 }
