@@ -3,12 +3,12 @@ import {base44} from '@/api/base44Client';
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogFooter} from '@/components/ui/dialog';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
-import {Textarea} from '@/components/ui/textarea';
+import EnglishQuoteRichEditor from './EnglishQuoteRichEditor';
 import {Label} from '@/components/ui/label';
 import EnglishDraftButton from '@/i18n/EnglishDraftButton';
 import {externalEnglishEnabled} from '@/i18n/futureTranslationClient';
 import {useLanguage} from '@/i18n/LanguageProvider';
-import {isHebrew,translationPreservesProtectedContent,quoteVisibleFragmentField} from '../../../base44/shared/quoteLocalization.ts';
+import {isHebrew,translationPreservesProtectedContent,translationFormattingDiffers,quoteVisibleFragmentField} from '../../../base44/shared/quoteLocalization.ts';
 import {matchesResidualEnglishSample,hebrewTextNodesInTranslation,substituteExactHebrewTextNode} from '@/i18n/quoteEnglishReviewHelpers';
 
 const eventFields={event_name:'Event title',family_name:'Family name',child_name:"Child's name",location:'Event location',city:'City',concept:'Concept',services_section_title:'Services heading',standalone_services_title:'Standalone services heading',external_services_title:'External services heading',notes:'Client-facing notes',discount_reason:'Discount Reason'};
@@ -171,7 +171,8 @@ export default function EventQuoteEnglishDialog({open,onOpenChange,event,eventSe
  const [loading,setLoading]=useState(false),[saving,setSaving]=useState(false),[error,setError]=useState('');
  const [showAll,setShowAll]=useState(false);
  const [fragmentInputs,setFragmentInputs]=useState({});
- useEffect(()=>{if(open){setShowAll(false);setFragmentInputs({});}},[open,missingFields]);
+ const [acceptedLayout,setAcceptedLayout]=useState({});
+ useEffect(()=>{if(open){setShowAll(false);setFragmentInputs({});setAcceptedLayout({});}},[open,missingFields]);
  useEffect(()=>{
   if(!open)return;
   let active=true;setLoading(true);setError('');setDraft({});
@@ -268,7 +269,9 @@ export default function EventQuoteEnglishDialog({open,onOpenChange,event,eventSe
     if(matchesMissing(f)&&!String(draft[f.hash]||'').trim())
      throw Error(locale==='en'?'A required English translation cannot be empty.':'לא ניתן להשאיר תרגום נדרש ריק.');
     if(draft[f.hash]&&!translationPreservesProtectedContent(f.source,draft[f.hash]))
-     throw Error(locale==='en'?'The English text still contains Hebrew or changed a protected number, URL or placeholder: '+f.label:'התרגום מכיל עדיין עברית או שינה מספר, קישור או משתנה מוגן: '+f.label);
+     throw Error(locale==='en'?'The English text contains unsafe markup, remaining Hebrew, or changed a protected number, URL or placeholder: '+f.label:'התרגום מכיל HTML לא בטוח, עברית שנותרה, או שינוי במספר, קישור או משתנה מוגן: '+f.label);
+    if(f.rich&&draft[f.hash]&&translationFormattingDiffers(f.source,draft[f.hash])&&acceptedLayout[f.hash]!==draft[f.hash])
+     throw Error(locale==='en'?'The formatting differs from the Hebrew. Review the layout warning and confirm your choice: '+f.label:'עיצוב התרגום שונה מהמקור. בדוק את האזהרה ואשר את בחירת העיצוב בשדה: '+f.label);
    }
    const updates=new Map();
    for(const f of changed){
@@ -328,9 +331,15 @@ export default function EventQuoteEnglishDialog({open,onOpenChange,event,eventSe
      })}
      <p className="text-xs text-amber-800">{locale==='en'?'The original Hebrew and protected bank numbers stay unchanged. Save the reviewed English draft below.':'המקור בעברית ומספרי חשבון הבנק נשארים ללא שינוי. לאחר ההחלפה יש לשמור את התרגום.'}</p>
    </div>}
-   {f.rich?<Textarea rows={7} dir="ltr" lang="en" value={val}
-       onChange={e=>setDraft(d=>({...d,[f.hash]:e.target.value}))} className="text-xs sm:text-sm"/>:
-    <Input dir="ltr" lang="en" value={val}
+   {f.rich?<>
+    <EnglishQuoteRichEditor label={f.label} value={val}
+      onChange={html=>setDraft(d=>({...d,[f.hash]:html}))}/>
+    {val&&translationFormattingDiffers(f.source,val)&&<label dir={locale==='en'?'ltr':'rtl'} className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
+      <input type="checkbox" className="mt-0.5 shrink-0" checked={acceptedLayout[f.hash]===val}
+        onChange={e=>setAcceptedLayout(p=>({...p,[f.hash]:e.target.checked?val:null}))}/>
+      <span>{locale==='en'?'The English formatting differs from the Hebrew source (for example, a list was changed to paragraphs). I reviewed the difference and choose to keep the English layout.':'העיצוב באנגלית שונה מהמקור בעברית (למשל, רשימה לעומת פסקאות). בדקתי את ההבדל ואני בוחר לשמור את העיצוב האנגלי.'}</span>
+    </label>}
+   </>:<Input dir="ltr" lang="en" value={val}
        onChange={e=>setDraft(d=>({...d,[f.hash]:e.target.value}))}/>}
    <EnglishDraftButton source={f.source} kind={f.key.includes('description')?'service_description':
      f.key.includes('name')?'event_name':f.key.includes('schedule')?'schedule_notes':'event_notes'}
