@@ -211,12 +211,13 @@ test('reviewed model switch can select Mistral without client-side model overrid
  assert.equal(blocked.records.size,0);
 });
 test('strict standalone JSON fences are accepted but commentary is not',async()=>{
- const f=setup({output:'Three musicians'});
- f.env.AI.run=async()=>({choices:[{message:{content:'\`\`\`json\\n{"translation":"Three musicians","needsClarification":false}\\n\`\`\`'}}]});
- const ok=await f.send({kind:'service_name',source:'שלושה נגנים'});
- assert.equal(ok.status,200);
+ const valid=JSON.stringify({translation:'Three musicians',needsClarification:false});
+ const wrapped='```json'+String.fromCharCode(10)+valid+String.fromCharCode(10)+'```';
+ const f=setup();
+ f.env.AI.run=async()=>({choices:[{message:{content:wrapped}}]});
+ assert.equal((await f.send({kind:'service_name',source:'שלושה נגנים'})).status,200);
  const bad=setup();
- bad.env.AI.run=async()=>({choices:[{message:{content:'Here is your draft: \`\`\`json\\n{"translation":"Three musicians","needsClarification":false}\\n\`\`\`'}}]});
+ bad.env.AI.run=async()=>({choices:[{message:{content:'Here is your draft: '+wrapped}}]});
  assert.equal((await bad.send({kind:'service_name',source:'שלושה נגנים'})).status,502);
 });
 test('parallel requests share an atomic account-wide quota across two approved administrators',async()=>{
