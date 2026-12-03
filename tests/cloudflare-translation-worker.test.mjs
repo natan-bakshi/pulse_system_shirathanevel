@@ -45,7 +45,7 @@ function setup({email=true,output='A four-piece live band, performing for 45 min
   QUOTA:{getByName:()=>({reserve:subjectHash=>quota.reserve(subjectHash)})},
   AI:{run:async(model,request)=>{
    calls.push({model,request});
-   return {choices:[{message:{content:JSON.stringify({translation:output})}}]};
+   return {choices:[{message:{content:JSON.stringify({translation:output,needsClarification:false})}}]};
   }}
  };
  const send=(body,config={})=>worker.default.fetch(new Request(
@@ -158,11 +158,26 @@ test('only Hebrew source is submitted for AI and model failures remain fail-clos
  const malformed=await f.send({kind:'service_name',source:'שלושה נגנים'});
  assert.equal(malformed.status,502);
  const objectOutput=setup();
- objectOutput.env.AI.run=async()=>({response:{translation:'Three musicians'}});
+ objectOutput.env.AI.run=async()=>({response:{translation:'Three musicians',needsClarification:false}});
  assert.equal((await objectOutput.send({kind:'service_name',source:'שלושה נגנים'})).status,200);
  const unexpected=setup();
- unexpected.env.AI.run=async()=>({response:{translation:'Three musicians',action:'save automatically'}});
+ unexpected.env.AI.run=async()=>({response:{translation:'Three musicians',needsClarification:false,action:'save automatically'}});
  assert.equal((await unexpected.send({kind:'service_name',source:'שלושה נגנים'})).status,422);
+});
+test('ambiguous or unreviewable AI output blocks the document draft without saving',async()=>{
+ const f=setup({output:'A Bar Mitzvah celebrant'});
+ f.env.AI.run=async()=>({response:{translation:'',needsClarification:true}});
+ const response=await f.send({kind:'event_notes',source:'העלייה עוד לא סגורה'});
+ assert.equal(response.status,422);
+ assert.match((await response.json()).error,/ambiguous/i);
+ const missing=setup();
+ missing.env.AI.run=async()=>({response:{translation:'A Bar Mitzvah celebrant'}});
+ assert.equal((await missing.send({kind:'event_notes',source:'חתן בר מצווה'})).status,422);
+ const ok=setup();
+ ok.env.AI.run=async()=>({response:{translation:'Bar Mitzvah celebrant',needsClarification:false}});
+ const good=await ok.send({kind:'event_notes',source:'חתן בר מצווה'});
+ assert.equal(good.status,200);
+ assert.equal((await good.json()).approved,false);
 });
 test('parallel requests share an atomic account-wide quota across two approved administrators',async()=>{
  const f=setup({output:'4 musicians'});
