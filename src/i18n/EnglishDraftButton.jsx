@@ -2,7 +2,7 @@ import React,{useState} from 'react';
 import {Languages,Loader2} from 'lucide-react';
 import {Button} from '@/components/ui/button';
 import {useLanguage} from '@/i18n/LanguageProvider';
-import {externalEnglishEnabled,requestEnglishDraft,translationAccessUrl} from '@/i18n/futureTranslationClient';
+import {externalEnglishEnabled,requestEnglishDraft,translationAccessUrl,englishDraftErrorMessage} from '@/i18n/futureTranslationClient';
 
 // Render only after a secure external endpoint has been configured.
 // This never saves content or starts a translation unless clicked.
@@ -20,7 +20,7 @@ export default function EnglishDraftButton({source,kind,onDraft,compact=false}){
   }
   setBusy(true);setError('');
   try{const draft=await requestEnglishDraft({source,kind});onDraft(draft);}
-  catch(err){setError(err.message||'Translation draft unavailable');}
+  catch(err){setError(englishDraftErrorMessage(err,locale));}
   finally{setBusy(false);}
  };
  return <div className="space-y-1">
@@ -41,7 +41,7 @@ export default function EnglishDraftButton({source,kind,onDraft,compact=false}){
   </a>
   {error&&<div role="alert" className="text-xs text-destructive space-y-1">
    <p>{locale==='he'&&error==='Translation draft unavailable'?'שירות התרגום אינו זמין כרגע.':error}</p>
-   {(error.includes("Access")||error.includes("authentication")||error.includes("unavailable"))&&translationAccessUrl()&&
+   {error&&translationAccessUrl()&&
     <a href={translationAccessUrl()} target="_blank" rel="noopener noreferrer" className="block underline underline-offset-2">{locale==='en'?'Open secure translator login, then retry':'פתח התחברות מאובטחת למתרגם ונסה שוב'}</a>}
   </div>}
  </div>;
