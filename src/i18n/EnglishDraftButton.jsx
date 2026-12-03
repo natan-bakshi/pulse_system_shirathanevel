@@ -5,19 +5,31 @@ import {externalEnglishEnabled,requestEnglishDraft,translationAccessUrl} from '@
 
 // Render only after a secure external endpoint has been configured.
 // This never saves content or starts a translation unless clicked.
+const sensitiveKinds=new Set(['quote_terms','quote_notes','event_notes','client_notes','schedule_notes','service_description','package_description']);
 export default function EnglishDraftButton({source,kind,onDraft,compact=false}){
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [privacyReviewed,setPrivacyReviewed]=useState(false);
+ const sensitive=sensitiveKinds.has(kind);
  if(!externalEnglishEnabled()||!source?.trim())return null;
  const run=async()=>{
+  if(sensitive&&!privacyReviewed){
+   setError('Review the Hebrew text for personal details and confirm before sending it to external AI.');
+   return;
+  }
   setBusy(true);setError('');
   try{const draft=await requestEnglishDraft({source,kind});onDraft(draft);}
   catch(err){setError(err.message||'Translation draft unavailable');}
   finally{setBusy(false);}
  };
  return <div className="space-y-1">
-  <Button type="button" size="sm" variant="outline" disabled={busy}
+  {sensitive&&<label className="flex items-start gap-2 text-xs text-muted-foreground">
+   <input type="checkbox" className="mt-0.5 shrink-0" checked={privacyReviewed}
+    onChange={e=>{setPrivacyReviewed(e.target.checked);setError('');}}/>
+   <span>I checked this text contains no private customer details. Send it to external AI for a draft only; I will verify the meaning, legal terms and numbers before saving.</span>
+  </label>}
+  <Button type="button" size="sm" variant="outline" disabled={busy||(sensitive&&!privacyReviewed)}
    onClick={run} className="h-8 gap-1"
-   title="The text is sent to your protected Cloudflare translator. Review before saving.">
+   title="The text is sent to your protected Cloudflare translator. A human must verify accuracy before saving.">
     {busy?<Loader2 className="h-3.5 w-3.5 animate-spin"/>:<Languages className="h-3.5 w-3.5"/>}
     {compact?'AI draft':'Suggest English wording'}
   </Button>
