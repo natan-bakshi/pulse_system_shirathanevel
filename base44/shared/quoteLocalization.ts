@@ -60,7 +60,21 @@ export function translationPreservesProtectedContent(source:string,value:string)
       return n>0&&n<=0x10ffff?String.fromCodePoint(n):'';
     });
   if(isHebrew(targetContentVisible))return false;
-  if(/<\s*(script|iframe|object|embed|style)\b|\bon\w+\s*=|javascript\s*:/i.test(value))return false;
+  // Formatting is a reviewer-controlled choice; active or unexpected HTML is not.
+  // Reject unsafe tags and attributes without relying on renderer sanitization.
+  const permitted=new Set(['p','span','div','strong','b','em','i','u','s','del','mark','br',
+    'blockquote','ul','ol','li','img','h1','h2','h3','h4','h5','h6','table','tbody',
+    'thead','tr','td','th','a','hr','pre','code','sup','sub','figure','figcaption']);
+  const tags=value.match(/<[^>]*>/g)||[];
+  if((value.match(/</g)||[]).length!==tags.length)return false;
+  for(const tag of tags){
+    const match=tag.match(/^<\/?([a-z][\w-]*)\b([^<>]*)>$/i);
+    if(!match||!permitted.has(match[1].toLowerCase()))return false;
+    const attrs=match[2].replace(/\/\s*$/,'').trim();
+    if(/\bon[a-z]+\s*=|(?:javascript|vbscript|data):|expression\s*\(|url\s*\(|@import/i.test(attrs))return false;
+    const unrecognized=attrs.replace(/\b(?:href|src|class|style|dir|align|title|target|rel|width|height|alt|data-text-align)\s*=\s*(?:"[^"]*"|'[^']*')/gi,'').trim();
+    if(unrecognized)return false;
+  }
   const visible=(s:string)=>s.replace(/<[^>]*>/g,' ').replace(/&nbsp;/g,' ');
   const extract=(s:string,re:RegExp)=>(s.match(re)||[]).sort().join('|');
   const sourceVisible=visible(source),targetVisible=visible(value);
@@ -81,27 +95,19 @@ export function translationPreservesProtectedContent(source:string,value:string)
     return attrs.sort().join('|');
   };
   if(attributes(source)!==attributes(value))return false;
-  // The English edition is the SAME document in a different language.
-  // Preserve paragraph breaks, headings, bold/italics/underlines,
-  // lists, table cells, horizontal rules, anchors and inline spacing.
-  // Losing an empty <p><br></p> can change pagination even if all words
-  // were translated correctly. Inspect only markup; do not touch the words.
-  const structuralTags=/<(?!\/)(p|span|div|strong|b|em|i|u|s|del|mark|br|blockquote|ul|ol|li|img|h[1-6]|table|tbody|thead|tr|td|th|a|hr|pre|code|sup|sub|figure|figcaption)(?=[\s/>])/gi;
-  const markupSequence=(s:string)=>s
-    // A direction-only span has no visible format of its own in the LTR
-    // document. Permit legacy named-person spans without weakening the
-    // structural checks on real colored, bold or styled spans.
-    .replace(/<span\s+dir\s*=\s*(["'])(?:rtl|ltr)\1\s*>([\s\S]*?)<\/span>/gi,'$2')
-    .match(structuralTags)?.map(tag=>tag.toLowerCase()).join('|')||'';
-  if(markupSequence(source)!==markupSequence(value))return false;
-  const quillPresentation=(s:string)=>(s.match(/\bql-(?:align-(?:left|right|center|justify)|direction-(?:rtl|ltr))\b/g)||[])
-    .sort().join('|');
-  if(quillPresentation(source)!==quillPresentation(value))return false;
-  const inlineStyles=(s:string)=>[...s.matchAll(/\sstyle\s*=\s*(["'])([\s\S]*?)\1/gi)]
-    .map(match=>match[2].split(';').map(declaration=>declaration.replace(/\s+/g,'').toLowerCase())
-      .filter(Boolean).sort().join(';')).sort().join('|');
-  if(inlineStyles(source)!==inlineStyles(value))return false;
+  // A different list/paragraph/headline structure is permitted after explicit
+  // human review in the English authoring UI. Numeric, URLs and field tokens
+  // above remain hard requirements across *all* renderers and catalogs.
   return true;
+}
+
+// Presentation changes are advisory, never an automatic security override.
+// Compare markup and alignment separately from protected content integrity.
+export function translationFormattingDiffers(source:string,value:string):boolean{
+  const markup=(s:string)=>s.replace(/<span\s+dir\s*=\s*(["'])(?:rtl|ltr)\1\s*>([\s\S]*?)<\/span>/gi,'$2')
+    .match(/<\/?(?:p|span|div|strong|b|em|i|u|s|br|blockquote|ul|ol|li|h[1-6]|table|tbody|thead|tr|td|th|a|hr)(?=[\s/>])[^>]*>/gi)
+    ?.map(t=>t.replace(/\s+/g,' ').toLowerCase()).join('|')||'';
+  return markup(source)!==markup(value);
 }
 export function approvedField(index:Map<string,any>,entity:string,id:string,field:string,source:unknown){
   if(typeof source!=='string')return null;
