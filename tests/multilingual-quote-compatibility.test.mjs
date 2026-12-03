@@ -110,6 +110,19 @@ test('modular proposal translates items, descriptions, headings and stays priced
  assert.ok(en.html.includes('lang="en" dir="ltr"'));
  assert.ok(en.html.includes('₪2,200.00')&&he.html.includes('₪2,200.00'));
 });
+test('reviewed paragraph layout survives English quote generation when source has bullets',async()=>{
+ const source='<p>הלהקה תבצע:</p><ul><li>3 נגנים</li><li>45 דקות</li></ul>';
+ const target='<p>The band will perform:</p><p>3 musicians</p><p>45 minutes</p>';
+ const content={document_language:'en',event_type:'bar_mitzvah',show_summary:false,items:[],
+  show_intro:true,intro:source,english:{intro:{source,value:target}}};
+ const out=await composeModularQuoteHtml({content},client());
+ assert.ok(out.html.includes('The band will perform:'));
+ assert.ok(out.html.includes('3 musicians'));
+ assert.ok(out.html.includes('45 minutes'));
+ assert.ok(!out.html.includes('3 נגנים'));
+ assert.ok(!out.html.includes('45 דקות'));
+ assert.equal(content.intro,source,'Hebrew original is never replaced');
+});
 test('modular custom Hebrew text is blocked unless reviewed against exact source',async()=>{
  const content={document_language:'en',event_type:'בר מצווה',intro:'<p>פרטים מיוחדים</p>',
    show_summary:false,items:[]};
