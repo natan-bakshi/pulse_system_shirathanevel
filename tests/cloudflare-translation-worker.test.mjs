@@ -210,6 +210,15 @@ test('reviewed model switch can select Mistral without client-side model overrid
  assert.equal(blocked.calls.length,0);
  assert.equal(blocked.records.size,0);
 });
+test('strict standalone JSON fences are accepted but commentary is not',async()=>{
+ const f=setup({output:'Three musicians'});
+ f.env.AI.run=async()=>({choices:[{message:{content:'\`\`\`json\\n{"translation":"Three musicians","needsClarification":false}\\n\`\`\`'}}]});
+ const ok=await f.send({kind:'service_name',source:'שלושה נגנים'});
+ assert.equal(ok.status,200);
+ const bad=setup();
+ bad.env.AI.run=async()=>({choices:[{message:{content:'Here is your draft: \`\`\`json\\n{"translation":"Three musicians","needsClarification":false}\\n\`\`\`'}}]});
+ assert.equal((await bad.send({kind:'service_name',source:'שלושה נגנים'})).status,502);
+});
 test('parallel requests share an atomic account-wide quota across two approved administrators',async()=>{
  const f=setup({output:'4 musicians'});
  const input={kind:'service_name',source:'4 נגנים'};
