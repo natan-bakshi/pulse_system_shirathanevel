@@ -15,11 +15,45 @@ function epoch(value:any):number {
   return Number.isFinite(parsed)?parsed:0;
 }
 function entryText(message:any):string {
-  if(typeof message?.textMessage==='string')return message.textMessage;
-  if(typeof message?.extendedTextMessage?.text==='string')return message.extendedTextMessage.text;
-  if(typeof message?.interactiveButtons?.contentText==='string')
-    return message.interactiveButtons.contentText;
+  if(message?.typeMessage==='interactiveButtons')
+    return typeof message?.interactiveButtons?.contentText==='string'
+      ?message.interactiveButtons.contentText:'';
+  if(message?.typeMessage==='extendedTextMessage')
+    return typeof message?.extendedTextMessage?.text==='string'
+      ?message.extendedTextMessage.text:'';
+  if(message?.typeMessage==='textMessage')
+    return typeof message?.textMessage==='string'?message.textMessage:'';
   return '';
+}
+// A signed assignment is identified by the TWO immutable HMAC-origin
+// button IDs (plus Green's optional office URL button), not by text alone.
+// The worker will recheck the HMAC, source revision and recipient BEFORE
+// reusing any signed payload after a confirmed provider failure.
+function signedInteractiveMatches(job:any,message:any):boolean {
+  if(!job?.interactive_button_bindings_json||job?.interactive_v2_button_bindings_json||
+    message?.typeMessage!=='interactiveButtons')return false;
+  let snapshot:any;
+  try{snapshot=JSON.parse(job.interactive_button_bindings_json);}catch{return false;}
+  if(snapshot?.version!==1||snapshot.jobId!==job.id||
+    snapshot.chatId!==job.chat_id||snapshot.provider!=='green'||
+    snapshot.senderAccountId!==job.sender_account_id||
+    snapshot.eventServiceId!==job.event_service_id||
+    snapshot.supplierId!==job.supplier_id||
+    !Array.isArray(snapshot.buttons)||snapshot.buttons.length!==2)
+    return false;
+  const buttons=message.interactiveButtons?.buttons;
+  if(!Array.isArray(buttons)||buttons.length<2||buttons.length>3)return false;
+  const ids=buttons.map((b:any)=>b?.buttonId);
+  if(ids.some((id:any)=>typeof id!=='string')||new Set(ids).size!==ids.length)return false;
+  if(!snapshot.buttons.every((b:any)=>typeof b.buttonId==='string'&&
+    /^wa1_[A-Za-z0-9_-]{22}$/.test(b.buttonId)&&
+    typeof b.label==='string'&&
+    buttons.filter((actual:any)=>actual.type==='reply'&&
+      actual.buttonId===b.buttonId&&actual.buttonText===b.label).length===1))
+    return false;
+  if(buttons.length===3&&!buttons.some((b:any)=>
+    b.type==='url'&&b.buttonId==='contact_office'))return false;
+  return true;
 }
 // The entire surrounding time window must be present for an automatic retry.
 // A provider "failed" journal entry is affirmative evidence of a failed
@@ -42,11 +76,14 @@ export function classifyGreenUnknownHistory(job:any,history:any[]):{kind:string;
   // safely attributed to one Outbox attempt.
   if(matching.length!==1)return unresolved;
   const hit=matching[0];
+  const signed=Boolean(job.interactive_button_bindings_json||
+    job.interactive_v2_button_bindings_json);
+  if(signed?!signedInteractiveMatches(job,hit):
+    !['textMessage','extendedTextMessage'].includes(hit.typeMessage))
+    return unresolved;
   if(['sent','delivered','read'].includes(hit.statusMessage))
     return {kind:'accepted',messageId:String(hit.idMessage)};
   if(hit.statusMessage!=='failed')return unresolved;
-  if(job.interactive_button_bindings_json||job.interactive_v2_button_bindings_json||
-     hit.typeMessage!=='textMessage')return unresolved;
   // The 60 most recent records must reach BEFORE this attempted send.
   // Otherwise another successful message might have fallen off the page.
   const timestamps=history.map((m:any)=>Number(m?.timestamp))

@@ -39,7 +39,10 @@ type Decision={kind:'legacy';reason:string;job:any;preview:null}|
 const legacy=(job:any,reason:string):Decision=>({kind:'legacy',reason,job,preview:null});
 const blocked=(reason:string)=>Object.assign(new Error(reason),{code:reason});
 function strictRetryReceipt(job:any){
- return job?.status==='retry_wait'&&job?.error_code===429&&
+ return job?.status==='retry_wait'&&
+  (job?.error_code===429||
+    (job?.error_code===502&&
+      /^[A-Za-z0-9_-]{16,180}$/.test(String(job?.green_journal_failed_message_id||''))))&&
   Number.isInteger(Number(job?.attempt_count))&&Number(job.attempt_count)>0&&
   !job?.provider_message_id&&
   job?.provider==='green'&&job?.requested_provider==='green'&&
@@ -48,7 +51,7 @@ function strictRetryReceipt(job:any){
   typeof job?.interactive_button_bindings_json==='string'&&
   job.interactive_button_bindings_json.length>0;
 }
-async function validateDefiniteRateLimitRetry(client:any,job:any,config:TrustedGreenInteractiveConfig){
+async function validateDefiniteProviderRetry(client:any,job:any,config:TrustedGreenInteractiveConfig){
  if(!strictRetryReceipt(job))throw blocked('interactive_retry_not_verified_definite');
  if(job.sender_account_id!==config.senderAccountId)
   throw blocked('interactive_retry_sender_account_changed');
@@ -198,9 +201,9 @@ export async function prepareGreenInteractiveWorkerCandidate(client:any,
   if(!persistedJob||result.snapshot!==persistedJob.interactive_button_bindings_json)
    throw blocked('interactive_preparation_not_durable');
  }else if(job.status==='retry_wait'){
-  // Reuse exact original buttons ONLY after a definite provider 429,
-  // not after an UNKNOWN, stale send, expired action, or status mutation.
-  await validateDefiniteRateLimitRetry(client,job,config);
+  // Reuse frozen buttons only after definite 429 or authenticated journal
+  // FAILED receipt; never after unverified UNKNOWN or stale state.
+  await validateDefiniteProviderRetry(client,job,config);
   persistedJob=job;
  }else throw blocked('interactive_candidate_state_invalid');
  if(persistedJob.id!==job.id||persistedJob.status!==job.status||
