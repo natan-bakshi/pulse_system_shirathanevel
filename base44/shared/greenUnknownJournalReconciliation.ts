@@ -83,15 +83,16 @@ export function classifyGreenUnknownHistory(job:any,history:any[]):{kind:string;
   if(signed?!signedInteractiveMatches(job,hit):
     !['textMessage','extendedTextMessage'].includes(hit.typeMessage))
     return unresolved;
+  // Text-only matching can recognize acceptance, never authorize a retry:
+  // another API caller may send the identical text, and Green does not
+  // provide an attempt-level reference when our HTTP response was lost.
+  // Signed replay is likewise only allowed after exact frozen button identity.
+  // A negative journal status is useful only with an original authenticated
+  // provider receipt, which an UNKNOWN HTTP attempt lacks.
+  if(hit.statusMessage==='failed')return unresolved;
   if(['sent','delivered','read'].includes(hit.statusMessage))
     return {kind:'accepted',messageId:String(hit.idMessage)};
-  if(hit.statusMessage!=='failed')return unresolved;
-  // The 60 most recent records must reach BEFORE this attempted send.
-  // Otherwise another successful message might have fallen off the page.
-  const timestamps=history.map((m:any)=>Number(m?.timestamp))
-    .filter((v:number)=>Number.isFinite(v));
-  if(!timestamps.length||Math.min(...timestamps)>start-10)return unresolved;
-  return {kind:'failed',messageId:String(hit.idMessage)};
+  return unresolved;
 }
 
 async function greenHistory(job:any):Promise<any[]> {
@@ -141,6 +142,7 @@ export async function reconcileUnknownGreenSends(client:any,control:any,options:
   const previous=candidate.unknown_reconcile_last_checked_at||'';
   const locked=await db.updateMany({
     id:candidate.id,status:'unknown',
+    // Missing and explicit-empty fields both occur on legacy entity rows.
     unknown_reconcile_last_checked_at:previous||{$in:[null,'']}
   },{$set:{unknown_reconcile_last_checked_at:new Date(now).toISOString()},
      $inc:{unknown_reconcile_checks:1}});
@@ -168,35 +170,22 @@ export async function reconcileUnknownGreenSends(client:any,control:any,options:
   }
   if(verdict.kind==='inconclusive')return {checked:1,reason:'not_proven'};
   const lastStatusAt=new Date(now).toISOString();
-  const maximum=Math.max(1,Math.min(3,Number(candidate.max_attempts||3)));
-  const terminal=verdict.kind==='failed'&&Number(candidate.attempt_count||0)>=maximum;
-  const status=verdict.kind==='accepted'?'accepted':terminal?'failed':'retry_wait';
+  // Only positive provider receipts are reconciled automatically. A negative
+  // journal match cannot prove that our original HTTP attempt failed rather
+  // than a different identical API message; keep UNKNOWN for owner review.
+  if(verdict.kind!=='accepted')return {checked:1,reason:'not_proven'};
+  const status='accepted';
   const patch:any={
     status,last_status_at:lastStatusAt,
-    ...(status==='accepted'?{
-      provider_message_id:verdict.messageId,error_code:0,
-      last_error:'Green journal confirms original provider acceptance',
-      completed_at:lastStatusAt
-    }:status==='retry_wait'?{
-      // SAME Outbox ID and SAME frozen message/buttons. Existing worker
-      // checks business relevance and preserves pacing and attempt limits.
-      available_at:lastStatusAt,
-      green_journal_failed_message_id:verdict.messageId,
-      last_error:'Green journal explicitly reports failed; queued safe retry',
-      error_code:502
-    }:{
-      last_error:'Green journal explicitly failed; retry limit reached',
-      error_code:502,completed_at:lastStatusAt
-    })
+    provider_message_id:verdict.messageId,error_code:0,
+    last_error:'Green journal confirms original provider acceptance',
+    completed_at:lastStatusAt
   };
   const changed=await db.updateMany({
     id:candidate.id,status:'unknown',
     unknown_reconcile_last_checked_at:lastStatusAt
   },{$set:patch});
   if(changed?.updated!==1)return {checked:1,reason:'status_changed'};
-  if(status!=='retry_wait'){
-    await syncWhatsAppStatus(client,{...candidate,...patch},status,
-      status==='accepted'?verdict.messageId:'');
-  }
-  return {checked:1,reason:status,queuedRetry:status==='retry_wait'};
+  await syncWhatsAppStatus(client,{...candidate,...patch},status,verdict.messageId);
+  return {checked:1,reason:status,queuedRetry:false};
 }
