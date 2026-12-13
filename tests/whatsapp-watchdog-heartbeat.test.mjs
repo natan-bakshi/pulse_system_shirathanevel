@@ -34,6 +34,7 @@ function context({actor={role:'admin'},enabled=true,paused=false,heartbeatFails=
   Deno:{serve:fn=>handler=fn,env:{get:()=>''}},
   Response:{json:(body,{status=200}={})=>({body,status})},
   require:name=>{
+     if(name.endsWith('/greenUnknownJournalReconciliation.ts'))return {reconcileUnknownGreenSends:async()=>{throw Error('Recovery must remain off in existing fixtures')}};
     if(name.startsWith('npm:@base44/sdk'))return {createClientFromRequest:()=>client};
     if(name.endsWith('greenButtonQaScopedV2.ts'))return {greenButtonQaScopedV2Enabled:()=>false};
     if(name.endsWith('greenButtonQaLaunch.ts'))return {
