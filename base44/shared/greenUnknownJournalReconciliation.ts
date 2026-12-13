@@ -1,6 +1,7 @@
 // Conservative Green-API journal reconciliation for NEW ambiguous sends only.
 // One read per existing watchdog run. Never infer non-delivery from absence
 // in the journal: Green may publish history up to two minutes late.
+import {greenApiOrigin} from './greenWebhookSettingsAudit.ts';
 import {syncWhatsAppStatus} from './whatsappQueueWorker.ts';
 
 const MAX_AGE_MS=6*60*60_000;
@@ -56,9 +57,9 @@ async function greenHistory(job:any):Promise<any[]> {
   const instance=Deno.env.get('GREEN_API_INSTANCE_ID')||'';
   const token=Deno.env.get('GREEN_API_TOKEN')||'';
   if(!/^[0-9]{5,20}$/.test(instance)||!token)throw Error('green_credentials_missing');
-  const response=await fetch('https://api.green-api.com/waInstance'+instance+
+  const response=await fetch(greenApiOrigin(Deno.env.get('GREEN_API_URL'))+'/waInstance'+instance+
     '/getChatHistory/'+token,{
-      method:'POST',headers:{'Content-Type':'application/json'},
+      method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({chatId:job.chat_id,count:JOURNAL_COUNT}),
       signal:AbortSignal.timeout(7000)
     });
@@ -80,15 +81,15 @@ export async function reconcileUnknownGreenSends(client:any,control:any,options:
     'attempt_count','max_attempts','unknown_reconcile_last_checked_at',
     'unknown_reconcile_checks','sender_account_id','source_type','event_service_id',
     'supplier_id','in_app_notification_id','client_message_delivery_id',
-    'card_setup_request_id','expires_at'
+    'card_setup_request_id','expires_at','provider_message_id','archived'
   ]);
   const candidate=rows.find((job:any)=>{
     const created=epoch(job.created_date);
     const count=Number(job.unknown_reconcile_checks||0);
     return created>=launchAt&&now-created>=MIN_AGE_MS&&
       now-created<=MAX_AGE_MS&&count<MAX_CHECKS&&
-      (job.provider==='green'||job.requested_provider==='green')&&
-      job.message_type==='text'&&
+      job.provider==='green'&&
+      job.archived!==true&&!job.provider_message_id&&job.message_type==='text'&&
       /^[1-9][0-9]{7,14}@c\.us$/.test(job.chat_id||'')&&
       String(job.message_text||'').length>0&&
       (!job.sender_account_id||job.sender_account_id===Deno.env.get('GREEN_API_INSTANCE_ID'))&&
@@ -108,10 +109,22 @@ export async function reconcileUnknownGreenSends(client:any,control:any,options:
     journal=options.getHistory?await options.getHistory(candidate):await greenHistory(candidate);
   }catch(error){
     console.warn('[WhatsAppReconcile] Green history check unavailable:',
-      error instanceof Error?error.message:'unknown');
+      'provider_read_failed');
     return {checked:1,reason:'provider_unavailable'};
   }
   const verdict=classifyGreenUnknownHistory(candidate,journal);
+  // Never attribute a journal receipt already associated with another job.
+  if(verdict.messageId){
+    const owners=await db.filter({provider_message_id:verdict.messageId},'-created_date',2);
+    if(owners.some((row:any)=>row.id!==candidate.id))
+      return {checked:1,reason:'receipt_already_owned'};
+    const peers=await db.filter({chat_id:candidate.chat_id,message_text:candidate.message_text,
+      created_date:{$gte:new Date(epoch(candidate.created_date)-6*60*60_000).toISOString()}},
+      '-created_date',40);
+    if(peers.length>=40||peers.some((row:any)=>row.id!==candidate.id&&
+      Math.abs(epoch(row.transport_started_at||row.send_started_at)-epoch(candidate.transport_started_at||candidate.send_started_at))<=120_000))
+      return {checked:1,reason:'ambiguous_peer'};
+  }
   if(verdict.kind==='inconclusive')return {checked:1,reason:'not_proven'};
   const lastStatusAt=new Date(now).toISOString();
   const maximum=Math.max(1,Math.min(3,Number(candidate.max_attempts||3)));
@@ -127,6 +140,7 @@ export async function reconcileUnknownGreenSends(client:any,control:any,options:
       // SAME Outbox ID and SAME frozen message/buttons. Existing worker
       // checks business relevance and preserves pacing and attempt limits.
       available_at:lastStatusAt,
+      green_journal_failed_message_id:verdict.messageId,
       last_error:'Green journal explicitly reports failed; queued safe retry',
       error_code:502
     }:{
