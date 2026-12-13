@@ -10,7 +10,7 @@ test('positive provider receipt is recognized',()=>assert.equal(classify([hit]),
 test('missing history is never a failure',()=>assert.equal(classify([]),'inconclusive'));
 test('duplicate matching receipts are ambiguous',()=>assert.equal(classify([hit,{...hit,idMessage:'abcdef12345678901234'}]),'inconclusive'));
 test('pending receipt does not trigger retry',()=>assert.equal(classify([{...hit,statusMessage:'pending'}]),'inconclusive'));
-test('explicit failure with surrounding history is eligible',()=>assert.equal(classify([{...hit,statusMessage:'failed'},older]),'failed'));
+test('failed text journal without an original provider ID is NOT proof for replay',()=>assert.equal(classify([{...hit,statusMessage:'failed'},older]),'inconclusive'));
 test('truncated history does not trigger retry',()=>assert.equal(classify([{...hit,statusMessage:'failed'}]),'inconclusive'));
 test('signed buttons never replay from text-only correlation',()=>assert.equal(classify([{...hit,statusMessage:'failed'},older],{...job,interactive_button_bindings_json:'signed'}),'inconclusive'));
 test('wrong recipient cannot match',()=>assert.equal(classify([{...hit,chatId:'other'}]),'inconclusive'));
@@ -49,8 +49,8 @@ test('signed payload mismatches fail closed, even when message text agrees',()=>
  assert.equal(classify([signedHistory],{...signedJob,sender_account_id:'5555555555'}),'inconclusive');
  assert.equal(classify([signedHistory],{...signedJob,chat_id:'972599999999@c.us'}),'inconclusive');
 });
-test('signed failed status with full history is explicit failure, never inferred from absence',()=>{
- assert.equal(classify([{...signedHistory,statusMessage:'failed'},older],signedJob),'failed');
+test('signed failed journal without original provider ID is NOT proof of the failed attempt',()=>{
+ assert.equal(classify([{...signedHistory,statusMessage:'failed'},older],signedJob),'inconclusive');
  assert.equal(classify([older],signedJob),'inconclusive');
 });
 function reconciliationFixture(overrides={}){
@@ -96,15 +96,14 @@ test('provider sent receipt resolves original unknown without another outgoing s
  assert.equal(f.calls.history,1);
  assert.equal(f.calls.updates,2);
 });
-test('explicit failed receipt keeps same job and schedules safe retry',async()=>{
+test('failed provider journal does not cause duplicate retry without attempt ID',async()=>{
  const f=reconciliationFixture();
  const result=await reconcileUnknownGreenSends(f.client,f.control,{now:f.now,
   getHistory:async()=>[{...hit,statusMessage:'failed'},older]});
- assert.equal(result.reason,'retry_wait');
+ assert.equal(result.reason,'not_proven');
  assert.equal(f.state.id,'outbox-one');
- assert.equal(f.state.green_journal_failed_message_id,hit.idMessage);
- assert.equal(f.state.error_code,502);
- assert.equal(f.calls.updates,2);
+ assert.equal(f.state.status,'unknown');
+ assert.equal(f.calls.updates,1);
 });
 test('missing provider evidence never changes unknown status',async()=>{
  const f=reconciliationFixture();
@@ -135,10 +134,10 @@ test('journal polling is rate limited and never monopolizes watchdog',async()=>{
   getHistory:async()=>{throw Error('should not query');}});
  assert.equal(result.checked,0);
 });
-test('exhausted provider attempts produce failed receipt and no retry',async()=>{
+test('exhausted attempts stay unknown without a verified original failure receipt',async()=>{
  const f=reconciliationFixture({attempt_count:3,max_attempts:3});
  const result=await reconcileUnknownGreenSends(f.client,f.control,{now:f.now,
   getHistory:async()=>[{...hit,statusMessage:'failed'},older]});
- assert.equal(result.reason,'failed');
- assert.equal(f.state.status,'failed');
+ assert.equal(result.reason,'not_proven');
+ assert.equal(f.state.status,'unknown');
 });
