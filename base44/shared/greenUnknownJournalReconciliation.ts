@@ -8,7 +8,7 @@ const MAX_AGE_MS=6*60*60_000;
 const MIN_AGE_MS=150_000;
 const RECHECK_MS=9*60_000;
 const MAX_CHECKS=8;
-const JOURNAL_COUNT=60;
+const JOURNAL_MINUTES=360;
 
 function epoch(value:any):number {
   const parsed=Date.parse(String(value||''));
@@ -100,9 +100,8 @@ async function greenHistory(job:any):Promise<any[]> {
   const token=Deno.env.get('GREEN_API_TOKEN')||'';
   if(!/^[0-9]{5,20}$/.test(instance)||!token)throw Error('green_credentials_missing');
   const response=await fetch(greenApiOrigin(Deno.env.get('GREEN_API_URL'))+'/waInstance'+instance+
-    '/getChatHistory/'+token,{
-      method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({chatId:job.chat_id,count:JOURNAL_COUNT}),
+    '/lastOutgoingMessages/'+token+'?minutes='+JOURNAL_MINUTES,{
+      method:'GET',redirect:'error',
       signal:AbortSignal.timeout(7000)
     });
   if(!response.ok)throw Error(response.status===429?'green_rate_limited':'green_journal_unavailable');
@@ -122,7 +121,7 @@ export async function reconcileUnknownGreenSends(client:any,control:any,options:
     'message_text','created_date','transport_started_at','send_started_at',
     'attempt_count','max_attempts','unknown_reconcile_last_checked_at',
     'unknown_reconcile_checks','sender_account_id','source_type','event_service_id',
-    'supplier_id','in_app_notification_id','client_message_delivery_id',
+    'supplier_id','assignment_revision','in_app_notification_id','client_message_delivery_id',
     'card_setup_request_id','expires_at','provider_message_id','archived','interactive_button_bindings_json','interactive_v2_button_bindings_json'
   ]);
   const candidate=rows.find((job:any)=>{
