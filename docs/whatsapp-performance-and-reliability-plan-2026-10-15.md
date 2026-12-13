@@ -256,6 +256,9 @@
 - [ ] **WA-P50f | PROD — ולידציית גרסה חיה, SLA ויכולת התאוששות:** למדוד שוב זמן יצירת Outbox→Worker→Provider בעת הודעה אחת ומעל 16, בלי דפדפן פתוח; לאמת ש־CREATE/CONTINUE/Watchdog חוברים לעובד ושהודעות מתוזמנות מגיעות סמוך לזמן היעד. **התפשרות קיימת:** כשעבודה מתוזמנת לעתיד וה־Worker משחרר lease, ה־Watchdog כל 5 דקות הוא עדיין מפעיל הגיבוי בעת הגעת זמן היעד; כדי לקבל דיוק של שניות ללא נעילה ממושכת יש לתכנן התעוררות מבוססת זמן, ולבדוק תוספת עלויות לפני אישור שינוי תזמון.
 - [ ] **WA-P50h | P0 — חוסמי שליטה מלאה:** כש־`enabled=false` כיום קיימת במכוון חזרה למסלול Legacy ישיר **שאינו עובר בתור**, אף שה־UI מציג אזהרה. לא שונתה מדיניות זו בסשן: אסור לטעות בין `enabled=false` לבין `paused=true` שעוצרת בפועל. יש להגדיר מנגנון חזרה מבוקרת למסלול הישן, כך שלא תיווצר שליחה מקבילה או עקיפה לא מתועדת. כמו כן נדרש reconciliation מאומת אצל ספק לתוצאת `unknown`, גילוי התראות `unknown` יזומות למנהל, וסקירת יתר ה־Producers שאינם יוצרים מקור עמיד לפני Outbox. **לא מבטיחים 100% מסירה אצל ספק חיצוני בלי Receipt מסירה**.
 
+  - 2026-12-13 — WA-P50h checkpoint: bounded Green journal reconciliation wired into existing authenticated watchdog, default OFF. New jobs only; exact recipient/body/time correlation, receipt ownership and peer ambiguity checks, no retry on missing/pending history, no text-only replay of signed buttons. 565/565 WhatsApp tests passed (including 10 new journal tests). No provider settings changed or live messages sent. Remaining: verify actual provider failure semantics and journal format, integration/CAS tests, signed payload identity, accepted delivery webhook, reminder per-recipient status, wake-up reliability, credit measurement and controlled rollout. Do not enable until these safety gates are verified.
+
+
 ### WP9 — אמינות קישורי לקוחות, כרטיסים ומסמכים פיננסיים (P0, 20.10.2026)
 
 **הפרדה:** סעיף זה משנה את מסלול WhatsApp, אמת סטטוסים והתאוששות בלבד. אין שינוי בסליקה, בקישור אשראי עצמו, במדרגות תשלום, בפרטי לקוח או בחיובים.
