@@ -24,7 +24,7 @@ function fixtures(jobs=[ready('outbox-one')], options={}){
       filter:async(q,sort,limit,_skip,fields)=>{
         calls.read++;
         assert.deepEqual(Object.keys(q),['status']);
-        assert.equal(q.status,'unknown');
+        assert.deepEqual(q.status,{$in:['unknown','failed']});
         assert.ok(!fields.includes('message_text')&&!fields.includes('chat_id'));
         return rows.filter(x=>matches(x,q))
           .sort((a,b)=>String(b.last_status_at||'').localeCompare(String(a.last_status_at||'')))
@@ -160,6 +160,18 @@ test('records are reported with their own identity and no phone or message bodie
   assert.equal(notice.includes('service-123'),true);
 });
 
+test('definitive FAILED messages also create one confidential owner notice without provider send',async()=>{
+  const x=fixtures([ready('failed-job',{status:'failed',error_code:403})]);
+  const first=await alertUnknownWhatsAppOutcomes(x.client,{now});
+  assert.equal(first.created,1);
+  assert.equal(x.notices.length,1);
+  assert.match(x.notices[0].title,/השליחה נכשלה/);
+  assert.match(x.notices[0].message,/נכשלה סופית/);
+  assert.equal(x.rows[0].status,'failed');
+  assert.equal(x.calls.provider,0);
+  const again=await alertUnknownWhatsAppOutcomes(x.client,{now:now+300000});
+  assert.equal(again.created,0);
+});
 test('worker runs owner alert check only on authenticated watchdog and never queues provider retry',()=>{
   const worker=fs.readFileSync('base44/functions/processWhatsAppOutbox/entry.ts','utf8');
   const snippet=worker.slice(worker.indexOf("if(wakeReason==='watchdog'){",500));

@@ -1,4 +1,4 @@
-// Escalate unresolved UNKNOWN WhatsApp provider outcomes using ONLY the
+// Escalate unresolved UNKNOWN and definitively FAILED WhatsApp outcomes using ONLY the
 // existing five-minute watchdog. Never fetch message contents, phone numbers,
 // file URLs or contact information; NEVER call a WhatsApp provider or enqueue.
 //
@@ -11,10 +11,10 @@ const MIN_AGE_MS=90_000;
 const CLAIM_MS=10*60_000;
 const LOOKBACK_MS=30*24*60*60_000;
 
-export function unknownWhatsAppReviewTitle(jobId:string):string {
+export function unknownWhatsAppReviewTitle(jobId:string,status='unknown'):string {
   const id=String(jobId||'');
   if(!/^[a-zA-Z0-9_-]{3,128}$/.test(id))throw new Error('Invalid Outbox review ID');
-  return 'WhatsApp: תוצאה לא ידועה · '+id;
+  return 'WhatsApp: '+(status==='failed'?'השליחה נכשלה':'תוצאה לא ידועה')+' · '+id;
 }
 
 export async function alertUnknownWhatsAppOutcomes(client:any,options:any={}){
@@ -23,12 +23,12 @@ export async function alertUnknownWhatsAppOutcomes(client:any,options:any={}){
   const now=Number.isFinite(options.now)?options.now:Date.now();
   const batch=Number.isInteger(options.limit)?Math.min(10,Math.max(1,options.limit)):8;
   const rows=await db.WhatsAppOutbox.filter({
-    status:'unknown'
+    status:{$in:['unknown','failed']}
   },'-last_status_at',Math.max(20,batch*3),0,
   ['id','status','source_type','created_date','last_status_at','completed_at',
    'archived','review_alert_claim_until','review_alert_sent_at','event_service_id']);
   const eligible=rows.filter(row=>{
-    if(row.status!=='unknown'||row.archived===true||row.review_alert_sent_at)return false;
+    if(!['unknown','failed'].includes(row.status)||row.archived===true||row.review_alert_sent_at)return false;
     const statusAt=Date.parse(String(row.last_status_at||row.completed_at||row.created_date||''));
     return Number.isFinite(statusAt) && now-statusAt>=MIN_AGE_MS &&
       now-statusAt<=LOOKBACK_MS;
@@ -44,7 +44,7 @@ export async function alertUnknownWhatsAppOutcomes(client:any,options:any={}){
   const owner=owners[0],counter={created:0,existing:0,busy:0,failed:0};
   for(const row of eligible){
     let title;
-    try{title=unknownWhatsAppReviewTitle(row.id);}
+    try{title=unknownWhatsAppReviewTitle(row.id,row.status);}
     catch{counter.failed++;continue;}
     const lastClaim=String(row.review_alert_claim_until||'');
     if(lastClaim && Date.parse(lastClaim)>now){counter.busy++;continue;}
@@ -56,7 +56,7 @@ export async function alertUnknownWhatsAppOutcomes(client:any,options:any={}){
     let reserved=false;
     try{
       const changed=await db.WhatsAppOutbox.updateMany({
-        id:row.id,status:'unknown',review_alert_sent_at:{$in:[null,'']},
+        id:row.id,status:row.status,review_alert_sent_at:{$in:[null,'']},
         review_alert_claim_until:claim
       },{$set:{review_alert_claim_until:until}});
       reserved=changed?.updated===1;
@@ -74,12 +74,14 @@ export async function alertUnknownWhatsAppOutcomes(client:any,options:any={}){
           template_type:TEMPLATE,is_read:false,is_resolved:false,
           related_event_service_id:row.event_service_id||'',
           link:'/SettingsPage?whatsappQueue=review#whatsapp-queue',
-          message:'למסר WhatsApp יש תוצאה לא ידועה אצל ספק התקשורת. בדוק את הודעת התור לפי המזהה שבכותרת ואת היסטוריית הספק. אין לשלוח מחדש ללא אימות שהמסר לא נשלח.'
+          message:row.status==='failed'?
+            'שליחת הודעת WhatsApp נכשלה סופית או נחסמה לפני השליחה. יש לבדוק את הודעת התור ואת סיבת הכשל. אין לבצע שליחה חוזרת של הודעה עם כפתורים ללא בדיקות התוקף.' :
+            'למסר WhatsApp יש תוצאה לא ידועה אצל ספק התקשורת. בדוק את הודעת התור לפי המזהה שבכותרת ואת היסטוריית הספק. אין לשלוח מחדש ללא אימות שהמסר לא נשלח.'
         });
         counter.created++;
       }else counter.existing++;
       const recorded=await db.WhatsAppOutbox.updateMany({
-        id:row.id,status:'unknown',review_alert_claim_until:until
+        id:row.id,status:row.status,review_alert_claim_until:until
       },{$set:{review_alert_sent_at:new Date(now).toISOString(),
         review_alert_claim_until:''}});
       if(recorded?.updated!==1)counter.failed++;
