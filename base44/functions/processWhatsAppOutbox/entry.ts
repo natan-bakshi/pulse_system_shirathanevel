@@ -1,3 +1,4 @@
+import {reconcileUnknownGreenSends} from '../../shared/greenUnknownJournalReconciliation.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.38';
 import { drainWhatsAppOutbox, reconcileAcceptedWhatsAppMirrors, reconcileAgreementWhatsAppMirrors, reconcileCardSetupWhatsAppMirrors } from '../../shared/whatsappQueueWorker.ts';
 import { sweepPendingSupplierAssignmentIntents } from '../../shared/assignmentIntentReconciler.ts';
@@ -68,6 +69,11 @@ Deno.serve(async (req) => {
       catch(error){console.error('[WhatsAppOutbox] card mirror repair watchdog unavailable');}
       // Owner notification is source-only; UNKNOWN jobs are never replayed.
       // Run even when there are no queued sends, without a new Cron job.
+      // Default OFF; bounded journal read for newly ambiguous sends only.
+      if(controlRows[0].green_unknown_recovery_enabled===true){
+        try{await reconcileUnknownGreenSends(client,controlRows[0]);}
+        catch{console.error('[WhatsAppOutbox] Green journal recovery unavailable');}
+      }
       try{await alertUnknownWhatsAppOutcomes(client,{limit:8});}
       catch(error){console.error('[WhatsAppOutbox] unknown-result owner alerts unavailable');}
       // Restore feedback enqueue after a lost DB ACK without another button

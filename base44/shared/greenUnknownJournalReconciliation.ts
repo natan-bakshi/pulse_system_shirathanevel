@@ -27,7 +27,7 @@ function entryText(message:any):string {
 export function classifyGreenUnknownHistory(job:any,history:any[]):{kind:string;messageId:string} {
   const unresolved={kind:'inconclusive',messageId:''};
   if(!Array.isArray(history)||!history.length||job?.message_type!=='text')return unresolved;
-  const sentAt=epoch(job.transport_started_at||job.send_started_at);
+  const sentAt=epoch(job.transport_started_at);
   if(!sentAt||!String(job.message_text||'')||!String(job.chat_id||''))return unresolved;
   const start=Math.floor(sentAt/1000);
   const matching=history.filter((item:any)=>{
@@ -45,6 +45,8 @@ export function classifyGreenUnknownHistory(job:any,history:any[]):{kind:string;
   if(['sent','delivered','read'].includes(hit.statusMessage))
     return {kind:'accepted',messageId:String(hit.idMessage)};
   if(hit.statusMessage!=='failed')return unresolved;
+  if(job.interactive_button_bindings_json||job.interactive_v2_button_bindings_json||
+     hit.typeMessage!=='textMessage')return unresolved;
   // The 60 most recent records must reach BEFORE this attempted send.
   // Otherwise another successful message might have fallen off the page.
   const timestamps=history.map((m:any)=>Number(m?.timestamp))
@@ -81,12 +83,12 @@ export async function reconcileUnknownGreenSends(client:any,control:any,options:
     'attempt_count','max_attempts','unknown_reconcile_last_checked_at',
     'unknown_reconcile_checks','sender_account_id','source_type','event_service_id',
     'supplier_id','in_app_notification_id','client_message_delivery_id',
-    'card_setup_request_id','expires_at','provider_message_id','archived'
+    'card_setup_request_id','expires_at','provider_message_id','archived','interactive_button_bindings_json','interactive_v2_button_bindings_json'
   ]);
   const candidate=rows.find((job:any)=>{
     const created=epoch(job.created_date);
     const count=Number(job.unknown_reconcile_checks||0);
-    return created>=launchAt&&now-created>=MIN_AGE_MS&&
+    return created>=launchAt&&epoch(job.transport_started_at)>0&&now-epoch(job.transport_started_at)>=MIN_AGE_MS&&
       now-created<=MAX_AGE_MS&&count<MAX_CHECKS&&
       job.provider==='green'&&
       job.archived!==true&&!job.provider_message_id&&job.message_type==='text'&&
