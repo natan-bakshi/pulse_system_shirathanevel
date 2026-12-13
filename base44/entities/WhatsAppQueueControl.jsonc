@@ -165,6 +165,15 @@
       "type": "string",
       "description": "Persistent unknown-callback pre-CREATE fence; ambiguous create requires owner reconciliation, never auto-cleared"
     },
+    "green_unknown_recovery_enabled": {
+      "type": "boolean",
+      "default": false,
+      "description": "Owner rollout of bounded Green UNKNOWN journal checks on the existing watchdog"
+    },
+    "green_unknown_recovery_started_at": {
+      "type": "string",
+      "description": "Only newly created Outbox jobs after this instant are eligible; historical UNKNOWN is never replayed"
+    },
     "inbound_rate_window_started_at": {
       "type": "string",
       "description": "Future authenticated Green callback rate window (not active until approved endpoint rollout)"
