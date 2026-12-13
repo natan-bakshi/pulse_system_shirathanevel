@@ -1,0 +1,18 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {classifyGreenUnknownHistory,reconcileUnknownGreenSends} from '../base44/shared/greenUnknownJournalReconciliation.ts';
+const t=Date.parse('2026-12-13T12:00:00Z');
+const job={message_type:'text',chat_id:'972501234567@c.us',message_text:'test message',transport_started_at:new Date(t).toISOString()};
+const hit={type:'outgoing',typeMessage:'textMessage',sendByApi:true,chatId:job.chat_id,textMessage:job.message_text,timestamp:t/1000,idMessage:'1234567890abcdef1234',statusMessage:'sent'};
+const older={timestamp:t/1000-60};
+const classify=(rows,j=job)=>classifyGreenUnknownHistory(j,rows).kind;
+test('positive provider receipt is recognized',()=>assert.equal(classify([hit]),'accepted'));
+test('missing history is never a failure',()=>assert.equal(classify([]),'inconclusive'));
+test('duplicate matching receipts are ambiguous',()=>assert.equal(classify([hit,{...hit,idMessage:'abcdef12345678901234'}]),'inconclusive'));
+test('pending receipt does not trigger retry',()=>assert.equal(classify([{...hit,statusMessage:'pending'}]),'inconclusive'));
+test('explicit failure with surrounding history is eligible',()=>assert.equal(classify([{...hit,statusMessage:'failed'},older]),'failed'));
+test('truncated history does not trigger retry',()=>assert.equal(classify([{...hit,statusMessage:'failed'}]),'inconclusive'));
+test('signed buttons never replay from text-only correlation',()=>assert.equal(classify([{...hit,statusMessage:'failed'},older],{...job,interactive_button_bindings_json:'signed'}),'inconclusive'));
+test('wrong recipient cannot match',()=>assert.equal(classify([{...hit,chatId:'other'}]),'inconclusive'));
+test('missing transport start cannot match',()=>assert.equal(classify([hit],{...job,transport_started_at:''}),'inconclusive'));
+test('disabled recovery makes no database or provider calls',async()=>assert.equal((await reconcileUnknownGreenSends(null,{})).checked,0));
