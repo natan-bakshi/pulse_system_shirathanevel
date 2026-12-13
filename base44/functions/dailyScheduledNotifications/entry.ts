@@ -10,6 +10,7 @@ import {readAll} from '../../shared/eventReadiness.ts';
 import {loadEventReminderInventory} from '../../shared/eventReminderInventory.ts';
 import {ownerHeldReminderIncident} from '../../shared/eventReminderIncidentHold.ts';
 import {selectClientPaymentReminderCopy} from '../../shared/clientReminderLocale.ts';
+import {nextReminderAttempt} from '../../shared/reminderCadence.ts';
 
 const ONESIGNAL_APP_ID = Deno.env.get('ONESIGNAL_APP_ID');
 const ONESIGNAL_API_KEY = Deno.env.get('ONESIGNAL_API_KEY');
@@ -457,9 +458,9 @@ Deno.serve(async (req) => {
         if (pendingTemplate) {
             const timingValue = pendingTemplate.timing_value || 24;
             const timingUnit = pendingTemplate.timing_unit || 'hours';
-            const reminderIntervalValue = pendingTemplate.reminder_interval_value || 24;
+            const reminderIntervalValue = pendingTemplate.reminder_interval_value ?? 24;
             const reminderIntervalUnit = pendingTemplate.reminder_interval_unit || 'hours';
-            const maxReminders = pendingTemplate.max_reminders || 3;
+            const maxReminders = pendingTemplate.max_reminders ?? 3;
             
             const cutoffTime = new Date();
             applyTimingOffset(cutoffTime, timingUnit, -timingValue);
@@ -489,20 +490,13 @@ Deno.serve(async (req) => {
                     );
                     
                     // Check existing notification
-                    const existingNotification = existingNotifications.find(n => 
+                    const cadence=nextReminderAttempt(existingNotifications,n=>
                         n.template_type === 'SUPPLIER_PENDING_REMINDER' &&
                         n.related_event_service_id === es.id &&
-                        n.related_supplier_id === supplierId
-                    );
-                    
-                    if (existingNotification) {
-                        const lastSentTime = new Date(existingNotification.created_date);
-                        const reminderCutoff = new Date();
-                        applyTimingOffset(reminderCutoff, reminderIntervalUnit, -reminderIntervalValue);
-                        
-                        if (lastSentTime > reminderCutoff) continue;
-                        if (existingNotification.reminder_count >= maxReminders) continue;
-                    }
+                        n.related_supplier_id === supplierId,
+                        {intervalValue:reminderIntervalValue,intervalUnit:reminderIntervalUnit,
+                         maxReminders,now:now.getTime()});
+                    if(!cadence.due)continue;
                     
                     const contextData = buildEventContext(event, supplier, null, es);
                     const title = replacePlaceholders(pendingTemplate.title_template, contextData);
@@ -520,7 +514,7 @@ Deno.serve(async (req) => {
                           idempotencyKey:automatedWhatsAppKey('supplier_pending',{
                             eventId:event.id,recipientId:supplierId,eventDate:event.event_date,
                             serviceId:es.id,templateType:'SUPPLIER_PENDING_REMINDER',
-                            version:existingNotification?(Number(existingNotification.reminder_count)||0)+1:0
+                            version:cadence.version
                           })});
                     }
                     
@@ -538,7 +532,7 @@ Deno.serve(async (req) => {
                                 related_supplier_id: supplierId,
                                 push_sent: false,
                                 whatsapp_sent: false,
-                                reminder_count: existingNotification ? (existingNotification.reminder_count || 0) + 1 : 0,
+                                reminder_count: cadence.version,
                                 is_resolved: false
                             });
                             linkWhatsAppNotification(whatsappQueue,supplier.phone,waMessage,notifRecord.id);
@@ -786,25 +780,19 @@ Deno.serve(async (req) => {
                 
                 if (clientUsers.length === 0) continue;
                 
-                const reminderIntervalValue = paymentTemplate.reminder_interval_value || 7;
+                const reminderIntervalValue = paymentTemplate.reminder_interval_value ?? 7;
                 const reminderIntervalUnit = paymentTemplate.reminder_interval_unit || 'days';
-                const maxReminders = paymentTemplate.max_reminders || 4;
+                const maxReminders = paymentTemplate.max_reminders ?? 4;
                 const allowedChannels = paymentTemplate.allowed_channels || ['push'];
                 
                 for (const clientUser of clientUsers) {
-                    const existingNotification = existingNotifications.find(n =>
+                    const cadence=nextReminderAttempt(existingNotifications,n=>
                         n.template_type === 'CLIENT_PAYMENT_REMINDER' &&
                         n.related_event_id === event.id &&
-                        n.user_id === clientUser.id
-                    );
-                    
-                    if (existingNotification) {
-                        const lastSentTime = new Date(existingNotification.created_date);
-                        const reminderCutoff = new Date();
-                        applyTimingOffset(reminderCutoff, reminderIntervalUnit, -reminderIntervalValue);
-                        if (lastSentTime > reminderCutoff) continue;
-                        if (existingNotification.reminder_count >= maxReminders) continue;
-                    }
+                        n.user_id === clientUser.id,
+                        {intervalValue:reminderIntervalValue,intervalUnit:reminderIntervalUnit,
+                         maxReminders,now:now.getTime()});
+                    if(!cadence.due)continue;
                     
                     const formatCurrency = (amount) => new Intl.NumberFormat('he-IL', { style: 'decimal', minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(amount);
                     
@@ -840,7 +828,7 @@ Deno.serve(async (req) => {
                               idempotencyKey:automatedWhatsAppKey('client_payment',{
                                 eventId:event.id,recipientId:clientUser.id,eventDate:event.event_date,
                                 templateType:'CLIENT_PAYMENT_REMINDER',
-                                version:existingNotification?(Number(existingNotification.reminder_count)||0)+1:0
+                                version:cadence.version
                               })});
                         }
                     }
@@ -856,7 +844,7 @@ Deno.serve(async (req) => {
                             related_event_id: event.id,
                             push_sent: false,
                             whatsapp_sent: false,
-                            reminder_count: existingNotification ? (existingNotification.reminder_count || 0) + 1 : 0,
+                            reminder_count: cadence.version,
                             is_resolved: false
                         });
                         
