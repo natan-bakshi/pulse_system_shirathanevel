@@ -39,6 +39,8 @@ function signedInteractiveMatches(job:any,message:any):boolean {
     snapshot.senderAccountId!==job.sender_account_id||
     snapshot.eventServiceId!==job.event_service_id||
     snapshot.supplierId!==job.supplier_id||
+    snapshot.revision!==job.assignment_revision||
+    typeof snapshot.snapshotMac!=='string'||snapshot.snapshotMac.length<32||
     !Array.isArray(snapshot.buttons)||snapshot.buttons.length!==2)
     return false;
   const buttons=message.interactiveButtons?.buttons;
