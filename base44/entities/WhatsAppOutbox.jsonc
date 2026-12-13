@@ -253,6 +253,18 @@
     "last_status_at": {
       "type": "string"
     },
+    "unknown_reconcile_last_checked_at": {
+      "type": "string",
+      "description": "Rate-limited provider journal check timestamp for an ambiguous Green send"
+    },
+    "unknown_reconcile_checks": {
+      "type": "number",
+      "default": 0
+    },
+    "green_journal_failed_message_id": {
+      "type": "string",
+      "description": "Original Green journal message ID affirmatively marked failed, required for a safe retry of frozen interactive messages"
+    },
     "archived": {
       "type": "boolean",
       "default": false
