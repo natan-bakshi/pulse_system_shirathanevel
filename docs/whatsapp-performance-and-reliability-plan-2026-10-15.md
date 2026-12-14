@@ -1026,3 +1026,9 @@
 
 
 
+
+### 2026-12-14 — Delivery tracking and reminder cadence
+- [x] CODE: authenticated Green outgoing status receiver, separate delivery fields, admin display, monotonic status updates; no resend from delivery callbacks.
+- [x] CODE: latest reminder cadence and stable version, zero interval/max semantics.
+- [x] QA: 1363/1363 tests passed; production build exit 0. No live messages sent or historical replay invoked.
+- [ ] PROD: deploy and verify schema/function version, enable existing Green outgoing status flag without replacing webhook URL; live receipt verification remains pending a naturally occurring message.
