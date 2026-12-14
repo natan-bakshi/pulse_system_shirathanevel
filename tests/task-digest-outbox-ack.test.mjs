@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {nextReminderAttempt} from '../base44/shared/reminderCadence.ts';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -79,6 +80,7 @@ function harness({channel=['whatsapp'],users=[
      if(path.endsWith('eventReminderInventory.ts'))return {loadEventReminderInventory:async()=>({events:[],services:[],suppliers:[],notifications:[]})};
      if(path.endsWith('eventReminderIncidentHold.ts'))return {ownerHeldReminderIncident:()=>false};
      if(path.endsWith('clientReminderLocale.ts'))return {selectClientPaymentReminderCopy:()=>({ready:true,language:'he',title:'',body:'',whatsapp:''})};
+     if(path.endsWith('reminderCadence.ts'))return {nextReminderAttempt};
      throw Error('Unexpected imported module: '+path);
    }
  };
