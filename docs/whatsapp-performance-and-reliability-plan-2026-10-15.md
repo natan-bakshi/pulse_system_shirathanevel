@@ -1031,4 +1031,6 @@
 - [x] CODE: authenticated Green outgoing status receiver, separate delivery fields, admin display, monotonic status updates; no resend from delivery callbacks.
 - [x] CODE: latest reminder cadence and stable version, zero interval/max semantics.
 - [x] QA: 1363/1363 tests passed; production build exit 0. No live messages sent or historical replay invoked.
-- [ ] PROD: deploy and verify schema/function version, enable existing Green outgoing status flag without replacing webhook URL; live receipt verification remains pending a naturally occurring message.
+- [x] PROD: Base44 deployment acknowledged for b56220dc; published URL verified; Green outgoingWebhook=yes and incomingWebhook=yes verified by subsequent GetSettings, existing URL preserved.
+- [x] Final repeat QA: 1363/1363 passed; queue enabled, watchdog healthy at inspection, no queued/retry_wait/sending/failed rows; eight historical unknown rows left untouched per owner manual handling.
+- [ ] Live end-to-end receipt persistence: no delivery rows observed yet; deployed-functions listing returned zero entries, so independent runtime code verification remains unavailable. No live sends or historical replay authorized. Do not mark this verified until naturally occurring receipt evidence exists.
