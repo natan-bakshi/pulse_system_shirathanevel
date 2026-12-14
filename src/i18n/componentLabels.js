@@ -464,6 +464,7 @@ export const componentLabels=Object.freeze({
   "שדה": "Field",
   "הערות מנהל": "Administrator Notes",
   "ניהול הודעות בתור": "Queue Message Management",
+  "מצב מסירה:": "Delivery status:",
   "כל המצבים": "All Statuses",
   "הצג ארכיון": "Show Archive",
   "בחר הודעות שניתן לבטל": "Select Messages Eligible for Cancellation",
