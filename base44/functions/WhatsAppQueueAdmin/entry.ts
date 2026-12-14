@@ -37,6 +37,7 @@ const MAX_INTERVAL_MS = 300_000;
 const LIST_FIELDS=['id','source_type','source_id','status','message_type',
   'chat_id','requested_provider','created_date','available_at','attempt_count',
   'provider','error_code','last_error','provider_message_id','manual_review_note',
+  'provider_delivery_status','provider_delivery_updated_at',
   'manual_action','resolution','archived','manual_retry_count',
   // Two small metadata flags only; never project the signed JSON snapshot.
   'sender_account_id','assignment_revision','interactive_qa_required'];
@@ -74,6 +75,7 @@ function renderJob(job:any,includeBody=false){
     requestedProvider:job.requested_provider||job.provider||'',
     createdAt:job.created_date,availableAt:job.available_at,attemptCount:job.attempt_count||0,
     provider:job.provider||'',errorCode:job.error_code||null,error:job.last_error||'',
+    deliveryStatus:job.provider_delivery_status||'',deliveryUpdatedAt:job.provider_delivery_updated_at||'',
     messageIdPresent:!!job.provider_message_id,manualReview:job.manual_review_note||'',
     manualAction:job.manual_action||'',resolution:job.resolution||'',
     archived:job.archived===true,manualRetryCount:job.manual_retry_count||0,
