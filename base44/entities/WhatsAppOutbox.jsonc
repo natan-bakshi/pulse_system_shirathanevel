@@ -166,6 +166,32 @@
     "provider_message_id": {
       "type": "string"
     },
+    "provider_delivery_status": {
+      "type": "string",
+      "enum": [
+        "sent",
+        "delivered",
+        "read",
+        "failed",
+        "noAccount",
+        "notInGroup",
+        "suspended",
+        "yellowCard"
+      ],
+      "description": "Green provider downstream status; never changes provider acceptance or permits automatic resend"
+    },
+    "provider_delivery_updated_at": {
+      "type": "string",
+      "description": "Provider status event timestamp, not initial acceptance timestamp"
+    },
+    "provider_delivery_source": {
+      "type": "string",
+      "enum": [
+        "green_webhook",
+        "green_journal"
+      ],
+      "description": "Authenticated Green webhook or owner-requested read-only journal observation"
+    },
     "sender_account_id": {
       "type": "string",
       "description": "Future interactive origin: immutable sending session identity; never infer from a reply or queue default"
