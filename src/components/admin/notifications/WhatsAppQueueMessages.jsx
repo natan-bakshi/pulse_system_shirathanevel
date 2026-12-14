@@ -181,6 +181,7 @@ export default function WhatsAppQueueMessages({refreshSignal=0}){
               row.requestedProvider==='green'?'Green API':'לפי ברירת המחדל'}</td>
             <td className="p-2">
               {statusNames[row.status]||row.status}
+              {row.deliveryStatus&&<p className="text-xs">{uiTranslate('מצב מסירה:')} {({sent:'נשלח',delivered:'נמסר',read:'נקרא',failed:'מסירה נכשלה'})[row.deliveryStatus]||row.deliveryStatus}</p>}
               {row.errorCode&&<p className="text-xs text-amber-700">HTTP {row.errorCode}</p>}
               {row.interactiveReviewRequired&&<p className="text-xs text-amber-800">{uiTranslate("כפתורי שיבוץ — נדרש בירור; אין ניסיון חוזר")}</p>}
             </td>
