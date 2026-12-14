@@ -17,6 +17,7 @@ import {planFutureGreenWebhookHttpContract}
  from './greenWebhookHttpContract.ts';
 import {decodeFutureGreenInteractiveHttpRequest}
  from './greenInteractiveHttpBoundary.ts';
+import {recordGreenDeliveryWebhook} from './greenDeliveryTracking.ts';
 import {isVerifiedGreenNonButtonEvent}
  from './greenWebhookAckPlanning.ts';
 import {parseGreenButtonSelection} from './greenInteractiveCallback.ts';
@@ -69,6 +70,12 @@ export async function handleGreenButtonQaWebhook(request:any,opts:{
   const instanceMatched=/^[0-9]{5,20}$/.test(instance)&&
     String(raw?.instanceData?.idInstance)===instance&&
     raw?.instanceData?.typeInstance==='whatsapp';
+  if(instanceMatched&&raw.typeWebhook==='outgoingMessageStatus'){
+   try{
+    const saved=await recordGreenDeliveryWebhook(opts.makeClient(request),raw,instance,opts.now??Date.now());
+    return result(saved.reason==='concurrent'?503:200,saved.reason!=='concurrent');
+   }catch{return result(503);}
+  }
   if(instanceMatched&&isVerifiedGreenNonButtonEvent(raw,instance))
    return result(200,true);
   // Short V2 IDs are disjoint from live V1 wa1_ assignment buttons.
