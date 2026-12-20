@@ -16,7 +16,7 @@ function CategoryServices({entry, loading, failed}) {
   </div>;
 }
 
-export default function SupplierCategorySelector({catalog, selectedCategories, onChange, loading, failed, boardSettingsError, boardSettingsLoading=false, supplierCategoriesError=false, multiple=true, label="קטגוריות שיבוץ"}) {
+export default function SupplierCategorySelector({catalog, selectedCategories, onChange, loading, failed, boardSettingsError, boardSettingsLoading=false, supplierCategoriesError=false, multiple=true, label}) {
   const {t}=useLanguage();
   const [open,setOpen]=useState(false);
   const [expanded,setExpanded]=useState(null);
@@ -36,7 +36,7 @@ export default function SupplierCategorySelector({catalog, selectedCategories, o
     setExpanded(null);
   };
   return <div className="space-y-2">
-    <Label>{t(label)}</Label>
+    <Label>{label??t("קטגוריות שיבוץ")}</Label>
     {boardSettingsLoading&&<p className="text-xs text-muted-foreground" role="status">{t('טוען את סימון לוח האירועים...')}</p>}
     {supplierCategoriesError&&<p className="text-xs text-amber-700" role="status">{t('לא ניתן לטעון את כל קטגוריות הספקים')}</p>}
     {boardSettingsError&&<p className="text-xs text-amber-700" role="status">{t('לא ניתן לטעון את סימון לוח האירועים')}</p>}

@@ -211,7 +211,7 @@ function ServiceFormDialogBody({editingService=null,services=[],onOpenChange,onS
               />
             </div>
             <SupplierCategorySelector
-              label="קטגוריה"
+              label={uiTranslate("קטגוריה")}
               multiple={false}
               catalog={serviceCategoryCatalog}
               loading={catalogLoading}
