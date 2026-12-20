@@ -20,7 +20,8 @@ import { useNavigate } from 'react-router-dom';
 import { DragDropContext, Droppable, Draggable } from "@hello-pangea/dnd";
 import { Badge } from "@/components/ui/badge";
 import { createPageUrl } from '@/utils';
-import ContactPicker from '@/components/ui/ContactPicker';
+import SupplierFormDialog from '@/components/suppliers/SupplierFormDialog';
+import SupplierContactCard from '@/components/suppliers/SupplierContactCard';
 import { prioritizeSuppliers } from '@/lib/supplierPrioritization';
 import { getEventDisplayName } from '@/lib/eventDisplayName';
 import {useLanguage} from '@/i18n/LanguageProvider';
@@ -66,13 +67,7 @@ export default function EventsBoard() {
     const [isSavingSettings, setIsSavingSettings] = useState(false);
 
     const [showNewSupplierDialog, setShowNewSupplierDialog] = useState(false);
-    const [isSavingNewSupplier, setIsSavingNewSupplier] = useState(false);
-    const [newSupplier, setNewSupplier] = useState({
-        supplier_name: '',
-        contact_person: '',
-        phone: '',
-        contact_emails: ['']
-    });
+    const [contactSupplier, setContactSupplier] = useState(null);
 
     useEffect(() => {
         localStorage.setItem('eventsBoard_statusFilters', JSON.stringify(statusFilters));
@@ -215,44 +210,14 @@ export default function EventsBoard() {
         }
     }, [tempCategories, appSettings, queryClient]);
 
-    const handleCreateSupplier = useCallback(async () => {
-        setIsSavingNewSupplier(true);
-        try {
-            const supplierData = {
-                supplier_name: newSupplier.supplier_name,
-                contact_person: newSupplier.contact_person,
-                phone: newSupplier.phone,
-                contact_emails: newSupplier.contact_emails.filter(email => email.trim() !== ''),
-                is_active: true
-            };
-
-            const createdSupplier = await base44.entities.Supplier.create(supplierData);
-
-            setNewSupplier({
-                supplier_name: '',
-                contact_person: '',
-                phone: '',
-                contact_emails: ['']
-            });
-            setShowNewSupplierDialog(false);
-            queryClient.invalidateQueries({ queryKey: ['suppliers'] });
-
-            if (editingService) {
-                setEditingService(prev => ({
-                    ...prev,
-                    supplierIds: [...prev.supplierIds, createdSupplier.id],
-                    supplierStatuses: { ...prev.supplierStatuses, [createdSupplier.id]: 'pending' }
-                }));
-            }
-
-            alert(uiTranslate("הספק נוצר בהצלחה"));
-        } catch (error) {
-            console.error("Failed to create supplier:", error);
-            alert(uiTranslate("שגיאה ביצירת הספק"));
-        } finally {
-            setIsSavingNewSupplier(false);
-        }
-    }, [newSupplier, queryClient, editingService]);
+    const handleSupplierCreated = useCallback(createdSupplier => {
+        setEditingService(prev => prev ? ({
+            ...prev,
+            supplierIds: [...new Set([...prev.supplierIds, createdSupplier.id])],
+            supplierStatuses: { ...prev.supplierStatuses, [createdSupplier.id]: 'pending' }
+        }) : prev);
+        alert(uiTranslate("הספק נוצר בהצלחה"));
+    }, [uiTranslate]);
 
     const eventsByMonth = useMemo(() => {
         const yearStart = new Date(selectedYear, 0, 1);
@@ -845,7 +810,7 @@ export default function EventsBoard() {
 
                                                                                                 {service.suppliers.length === 0 && missingCount === 0 ? (<div className="text-xs text-gray-400 italic text-center py-2 bg-gray-50 rounded-md border border-gray-100">{uiTranslate("לא נדרש שיבוץ")}</div>) : null}
                                                                                                 {missingCount > 0 && (<div className="flex items-center gap-1 mb-1.5 px-1 bg-amber-50 rounded border border-amber-100 py-1" title={uiTranslate("נדרש שיבוץ")}><UserPlus className="h-3.5 w-3.5 text-amber-600" /><span className="text-[10px] text-amber-700 font-medium">{uiTranslate("חסרים")} {missingCount}</span></div>)}
-                                                                                                {service.suppliers.length > 0 ? (<div className="space-y-1.5">{service.suppliers.map(supplier => (<div key={supplier.id} className="space-y-1"><button onClick={() => handleEditAssignment(service.eventServiceData, supplier, event.event_name, service.serviceName)} className={`w-full text-xs px-2.5 py-2 rounded-md text-center transition-all hover:scale-[1.03] hover:shadow-md font-semibold ${getStatusColor(supplier.status)}`}>{supplier.name}</button>{supplier.notes && (<div className="text-xs text-amber-800 px-2 py-1 bg-amber-50 rounded-md border-r-2 border-amber-400">{supplier.notes}</div>)}</div>))}</div>) : null}
+                                                                                                {service.suppliers.length > 0 ? (<div className="space-y-1.5">{service.suppliers.map(supplier => (<div key={supplier.id} className="space-y-1"><div className="flex items-stretch gap-1"><button type="button" onClick={() => setContactSupplier(suppliers.find(row => row.id === supplier.id) || null)} title={uiTranslate("פתח פרטי ספק")} className={`flex-1 min-w-0 text-xs px-2.5 py-2 rounded-md text-center transition-all hover:shadow-md hover:underline font-semibold ${getStatusColor(supplier.status)}`}>{supplier.name}</button><button type="button" onClick={() => handleEditAssignment(service.eventServiceData, supplier, event.event_name, service.serviceName)} title={uiTranslate("עריכת שיבוץ ספק")} aria-label={uiTranslate("עריכת שיבוץ ספק")} className={`shrink-0 rounded-md px-1.5 hover:shadow-md ${getStatusColor(supplier.status)}`}><Edit className="h-3.5 w-3.5"/></button></div>{supplier.notes && (<div className="text-xs text-amber-800 px-2 py-1 bg-amber-50 rounded-md border-r-2 border-amber-400">{supplier.notes}</div>)}</div>))}</div>) : null}
                                                                                                 {service.eventServiceData.client_notes && (<div className="text-xs text-blue-800 px-2 py-1.5 bg-blue-50 rounded-md mt-2 border-r-2 border-blue-400">📌 {service.eventServiceData.client_notes}</div>)}
                                                                                             </div>
                                                                                         );
@@ -873,7 +838,9 @@ export default function EventsBoard() {
                 <Dialog open={!!editingAssignment} onOpenChange={() => setEditingAssignment(null)}><DialogContent className="max-w-md"><DialogHeader><DialogTitle>{uiTranslate("עריכת שיבוץ ספק")}</DialogTitle></DialogHeader><div className="space-y-4 py-4"><div className="space-y-2 bg-gray-50 p-3 rounded-lg"><div className="text-sm text-gray-700"><span className="font-semibold">{uiTranslate("אירוע:")}</span> {editingAssignment.eventName}</div><div className="text-sm text-gray-700"><span className="font-semibold">{uiTranslate("שירות:")}</span> {editingAssignment.serviceName}</div><div className="text-sm text-gray-700 flex items-center gap-1.5"><span className="font-semibold">{uiTranslate("ספק:")}</span> {editingAssignment.supplierName}{editingAssignment.declineRecord && <span className="text-[10px] text-red-500 bg-red-50 px-1.5 py-0.5 rounded font-medium">{uiTranslate("דחה בעבר")}</span>}</div></div><div className="space-y-2"><Label htmlFor="status">{uiTranslate("סטטוס שיבוץ")}</Label><Select value={editingAssignment.currentStatus} onValueChange={(value) => setEditingAssignment(prev => ({ ...prev, currentStatus: value }))}><SelectTrigger id="status"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="pending"><div className="flex items-center gap-2"><div className="w-3 h-3 rounded-full bg-yellow-400"></div><span>{uiTranslate("ממתין לאישור")}</span></div></SelectItem><SelectItem value="confirmed"><div className="flex items-center gap-2"><div className="w-3 h-3 rounded-full bg-green-500"></div><span>{uiTranslate("אושר")}</span></div></SelectItem><SelectItem value="rejected"><div className="flex items-center gap-2"><div className="w-3 h-3 rounded-full bg-red-500"></div><span>{uiTranslate("נדחה")}</span></div></SelectItem></SelectContent></Select></div><div className="space-y-2"><Label htmlFor="notes">{uiTranslate("הערות שיבוץ")}</Label><Textarea id="notes" value={editingAssignment.currentNotes} onChange={(e) => setEditingAssignment(prev => ({ ...prev, currentNotes: e.target.value }))} placeholder={uiTranslate("הוסף הערות לשיבוץ זה...")} rows={4} className="resize-none" /></div></div><DialogFooter><Button variant="outline" onClick={() => setEditingAssignment(null)} disabled={isSaving}><X className="h-4 w-4 ml-2" />{uiTranslate("ביטול")}</Button><Button onClick={handleSaveAssignment} disabled={isSaving} className="bg-red-800 hover:bg-red-700">{isSaving ? (<Loader2 className="h-4 w-4 ml-2 animate-spin" />) : (<Save className="h-4 w-4 ml-2" />)}{uiTranslate("שמור שינויים")}</Button></DialogFooter></DialogContent></Dialog>
             )}
 
-            <Dialog open={showNewSupplierDialog} onOpenChange={setShowNewSupplierDialog}><DialogContent className="max-w-md"><DialogHeader><DialogTitle>{uiTranslate("יצירת ספק חדש")}</DialogTitle></DialogHeader><div className="space-y-4"><div className="flex items-end gap-2"><div className="flex-1"><Label>{uiTranslate("שם הספק")}</Label><Input value={newSupplier.supplier_name} onChange={(e) => setNewSupplier(prev => ({ ...prev, supplier_name: e.target.value }))} placeholder={uiTranslate("שם הספק")} /></div><ContactPicker onContactSelect={(contactData) => { setNewSupplier(prev => ({ ...prev, supplier_name: contactData.name || prev.supplier_name, contact_person: contactData.name || prev.contact_person, phone: contactData.phone || prev.phone, contact_emails: contactData.email ? [contactData.email] : prev.contact_emails })); }} className="mb-1" /></div><div><Label>{uiTranslate("איש קשר")}</Label><Input value={newSupplier.contact_person} onChange={(e) => setNewSupplier(prev => ({ ...prev, contact_person: e.target.value }))} placeholder={uiTranslate("שם איש הקשר")} /></div><div><Label>{uiTranslate("טלפון")}</Label><Input value={newSupplier.phone} onChange={(e) => setNewSupplier(prev => ({ ...prev, phone: e.target.value }))} placeholder={uiTranslate("מספר טלפון")} /></div><div><Label>{uiTranslate("אימייל")}</Label><Input type="email" value={newSupplier.contact_emails[0]} onChange={(e) => setNewSupplier(prev => ({ ...prev, contact_emails: [e.target.value] }))} placeholder={uiTranslate("כתובת אימייל")} /></div></div><DialogFooter><Button variant="outline" onClick={() => setShowNewSupplierDialog(false)} disabled={isSavingNewSupplier}>{uiTranslate("ביטול")}</Button><Button onClick={handleCreateSupplier} disabled={isSavingNewSupplier} className="bg-red-800 hover:bg-red-700">{isSavingNewSupplier ? (<><Loader2 className="h-4 w-4 ml-2 animate-spin" />{uiTranslate("שומר...")}</>) : (uiTranslate("צור ספק"))}</Button></DialogFooter></DialogContent></Dialog>
+            <SupplierFormDialog open={showNewSupplierDialog} onOpenChange={setShowNewSupplierDialog}
+                suppliers={suppliers} onSaved={handleSupplierCreated}/>
+            <SupplierContactCard supplier={contactSupplier} onClose={() => setContactSupplier(null)}/>
 
             {editingService && (
     <Dialog open={!!editingService} onOpenChange={() => setEditingService(null)}>

@@ -44,7 +44,7 @@ function SupplierFormDialogBody({onOpenChange,editingSupplier=null,suppliers=[],
       return [...found.values()];
     },staleTime:0
   });
-  const {data:settings=[]}=useQuery({
+  const {data:settings=[],isError:boardSettingsError}=useQuery({
     queryKey:['supplier-form-board-categories'],
     queryFn:()=>base44.entities.AppSettings.filter({setting_key:'events_board_categories'}),
     staleTime:0
@@ -77,9 +77,14 @@ function SupplierFormDialogBody({onOpenChange,editingSupplier=null,suppliers=[],
     // Close after the supplier record is persisted. A later assignment error
     // must not let a retry create a duplicate supplier.
     setContactImportFeedback(null);
+    queryClient.setQueryData(['suppliers'],current=>Array.isArray(current)
+      ? (editingSupplier ? current.map(row=>row.id===saved.id?{...row,...saved}:row)
+        : current.some(row=>row.id===saved.id)?current:[...current,saved])
+      : current);
     onOpenChange(false);
+    // Refresh existing lists without blocking the assignment callback.
+    void queryClient.invalidateQueries({queryKey:['suppliers']}).catch(error=>console.error('Supplier list refresh failed',error));
     try{
-      await queryClient.invalidateQueries({queryKey:['suppliers']});
       await onSaved?.(saved);
     }catch(error){
       console.error('Supplier saved; follow-up failed',error);
@@ -180,6 +185,7 @@ function SupplierFormDialogBody({onOpenChange,editingSupplier=null,suppliers=[],
               catalog={catalog}
               loading={catalogLoading}
               failed={catalogError}
+              boardSettingsError={boardSettingsError}
               selectedCategories={formData.categories.split(',').map(category => category.trim()).filter(Boolean)}
               onChange={(categories) => setFormData({ ...formData, categories: categories.join(', ') })}
             />

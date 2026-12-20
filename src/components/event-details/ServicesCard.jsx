@@ -17,7 +17,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Service } from '@/entities/Service';
-import { Supplier } from '@/entities/Supplier';
+import SupplierFormDialog from '@/components/suppliers/SupplierFormDialog';
+import SupplierContactCard from '@/components/suppliers/SupplierContactCard';
 import { base44 } from '@/api/base44Client';
 import { useQueryClient } from '@tanstack/react-query';
 import ContactPicker from '../ui/ContactPicker';
@@ -119,6 +120,7 @@ export default function ServicesCard({
   const [standaloneTitleInput, setStandaloneTitleInput] = useState(event?.standalone_services_title || '');
   const [externalTitleInput, setExternalTitleInput] = useState(event?.external_services_title || '');
   const [showNewSupplierDialog, setShowNewSupplierDialog] = useState(null);
+  const [contactSupplier, setContactSupplier] = useState(null);
   const queryClient = useQueryClient();
   const [showLocalSupplierDialog, setShowLocalSupplierDialog] = useState(false);
   const localAssignmentSavingRef = React.useRef(false);
@@ -140,15 +142,8 @@ export default function ServicesCard({
     base_price: '',
     default_includes_vat: false
   });
-  const [newSupplier, setNewSupplier] = useState({
-    supplier_name: '',
-    contact_person: '',
-    phone: '',
-    contact_emails: ['']
-  });
   const [saveGlobalPackage, setSaveGlobalPackage] = useState(false);
   const [isSavingNewService, setIsSavingNewService] = useState(false);
-  const [isSavingNewSupplier, setIsSavingNewSupplier] = useState(false);
 
   const toggleServiceExpanded = (serviceId) => {
     setExpandedServices(prev => ({ ...prev, [serviceId]: !prev[serviceId] }));
@@ -201,19 +196,7 @@ export default function ServicesCard({
     }
   };
 
-  const handleCreateSupplier = async () => {
-    setIsSavingNewSupplier(true);
-    try {
-      const supplierData = {
-        supplier_name: newSupplier.supplier_name,
-        contact_person: newSupplier.contact_person,
-        phone: newSupplier.phone,
-        contact_emails: newSupplier.contact_emails.filter(email => email.trim() !== ''),
-        is_active: true
-      };
-      
-      const newSupplierRecord = await Supplier.create(supplierData);
-      
+  const handleSupplierCreated = async (newSupplierRecord) => {
       // Auto-assign to event service if opened from specific service context
       if (showNewSupplierDialog && typeof showNewSupplierDialog === 'string') {
         const eventServiceId = showNewSupplierDialog;
@@ -236,23 +219,8 @@ export default function ServicesCard({
         }
       }
 
-      await loadEventData();
-      
-      setNewSupplier({
-        supplier_name: '',
-        contact_person: '',
-        phone: '',
-        contact_emails: ['']
-      });
-      
-      setShowNewSupplierDialog(null);
-      await refreshEventStatus(event.id);
-    } catch (error) {
-      console.error("Failed to create supplier:", error);
-      alert(uiTranslate("שגיאה ביצירת הספק"));
-    } finally {
-      setIsSavingNewSupplier(false);
-    }
+    await loadEventData();
+    await refreshEventStatus(event.id);
   };
 
   const handleOpenLocalSupplierDialog = (service) => {
@@ -929,7 +897,7 @@ const handleCopyTransport = (service, serviceDetails) => {
                     <div key={sup.id} className="flex items-start gap-2 p-2 bg-white rounded border">
                       <div className="flex-1">
                         <div className="flex items-center gap-2 mb-1">
-                          <span className="text-sm font-medium">{sup.supplier_name}</span>
+                          {isAdmin ? <button type="button" className="text-sm font-medium text-start hover:underline" title={uiTranslate("פתח פרטי ספק")} onClick={() => setContactSupplier(sup)}>{sup.supplier_name}</button> : <span className="text-sm font-medium">{sup.supplier_name}</span>}
                           {isAdmin ? (
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
@@ -1781,70 +1749,10 @@ const handleCopyTransport = (service, serviceDetails) => {
         </DialogContent>
       </Dialog>
       
-      <Dialog open={!!showNewSupplierDialog} onOpenChange={(open) => !open && setShowNewSupplierDialog(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>{uiTranslate("יצירת ספק חדש")}</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div className="flex items-end gap-2">
-              <div className="flex-1">
-                <Label>{t('שם הספק')}</Label>
-                <Input
-                  value={newSupplier.supplier_name}
-                  onChange={(e) => setNewSupplier(prev => ({ ...prev, supplier_name: e.target.value }))}
-                  placeholder={uiTranslate("שם הספק")}
-                />
-              </div>
-              <ContactPicker 
-                onContactSelect={(contactData) => {
-                  setNewSupplier(prev => ({
-                    ...prev,
-                    supplier_name: contactData.name || prev.supplier_name,
-                    contact_person: contactData.name || prev.contact_person,
-                    phone: contactData.phone || prev.phone,
-                    contact_emails: contactData.email ? [contactData.email] : prev.contact_emails
-                  }));
-                }}
-                className="mb-1"
-              />
-            </div>
-            <div>
-              <Label>{uiTranslate("איש קשר")}</Label>
-              <Input
-                value={newSupplier.contact_person}
-                onChange={(e) => setNewSupplier(prev => ({ ...prev, contact_person: e.target.value }))}
-                placeholder={uiTranslate("שם איש הקשר")}
-              />
-            </div>
-            <div>
-              <Label>{t('טלפון')}</Label>
-              <Input
-                value={newSupplier.phone}
-                onChange={(e) => setNewSupplier(prev => ({ ...prev, phone: e.target.value }))}
-                placeholder={uiTranslate("מספר טלפון")}
-              />
-            </div>
-            <div>
-              <Label>{t('אימייל')}</Label>
-              <Input
-                type="email"
-                value={newSupplier.contact_emails[0]}
-                onChange={(e) => setNewSupplier(prev => ({ ...prev, contact_emails: [e.target.value] }))}
-                placeholder={uiTranslate("כתובת אימייל")}
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowNewSupplierDialog(null)} disabled={isSavingNewSupplier}>
-              {uiTranslate("ביטול")}
-            </Button>
-            <Button onClick={handleCreateSupplier} disabled={isSavingNewSupplier}>
-              {isSavingNewSupplier ? uiTranslate("שומר...") : uiTranslate("צור ספק")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <SupplierFormDialog open={isAdmin && !!showNewSupplierDialog}
+        onOpenChange={open => { if (!open) setShowNewSupplierDialog(null); }}
+        suppliers={allSuppliers} onSaved={handleSupplierCreated}/>
+      <SupplierContactCard supplier={isAdmin ? contactSupplier : null} onClose={() => setContactSupplier(null)}/>
     </Card>
   );
 }

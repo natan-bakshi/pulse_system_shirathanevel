@@ -932,6 +932,7 @@ for (const serviceItem of servicesForSave) {
               fieldConfig={organizerEventFields}
               allServices={allServices}
               allSuppliers={allSuppliers}
+              onSupplierCreated={supplier => setAllSuppliers(prev => prev.some(row => row.id === supplier.id) ? prev : [...prev, supplier])}
               allPackages={allPackages}
               selectedServices={formData.services}
               onServicesChange={handleServicesChange}

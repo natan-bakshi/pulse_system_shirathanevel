@@ -1,5 +1,18 @@
 /** Fixed labels for internal screens; do not include customer records or identifiers. */
 export const componentLabels=Object.freeze({
+  "בלוח אירועים": "On events board",
+  "שירותים בקטגוריה": "Services in category",
+  "טוען שירותים...": "Loading services…",
+  "לא ניתן לטעון שירותים": "Unable to load services",
+  "אין שירותים בקטגוריה זו": "No services in this category",
+  "אין קטגוריות נוספות": "No more categories",
+  "הוסף קטגוריה": "Add category",
+  "הסר קטגוריה": "Remove category",
+  "פתח פרטי ספק": "Open supplier details",
+  "לא צוינו פרטי קשר": "No contact details",
+  "הספק נשמר, אך עדכון השיבוץ לא הושלם. ניתן לבחור את הספק הקיים.": "Supplier saved, but assignment was not completed. You can select the existing supplier.",
+  "לא ניתן לטעון את סימון לוח האירועים": "Unable to load events board category markers",
+  "שמירת הספק נכשלה. הפרטים לא נשמרו; אפשר לנסות שוב.": "Supplier save failed. Please try again.",
   "מחיר:": "Price:",
   "כמות:": "Quantity:",
   "הערה:": "Note:",

@@ -17,7 +17,7 @@ function CategoryServices({entry, loading, failed}) {
   </div>;
 }
 
-export default function SupplierCategorySelector({catalog, selectedCategories, onChange, loading, failed}) {
+export default function SupplierCategorySelector({catalog, selectedCategories, onChange, loading, failed, boardSettingsError}) {
   const {t,dir}=useLanguage();
   const [open,setOpen]=useState(false);
   const [expanded,setExpanded]=useState(null);
@@ -33,6 +33,7 @@ export default function SupplierCategorySelector({catalog, selectedCategories, o
   };
   return <div className="space-y-2">
     <Label>{t('קטגוריות שיבוץ')}</Label>
+    {boardSettingsError&&<p className="text-xs text-amber-700" role="status">{t('לא ניתן לטעון את סימון לוח האירועים')}</p>}
     <Popover open={open} onOpenChange={value=>{setOpen(value);setExpanded(null);}}>
       <PopoverTrigger asChild><Button type="button" variant="outline" className="w-full justify-between font-normal">
         {t('בחר קטגוריה קיימת')}<ChevronDown className="h-4 w-4 opacity-60"/>

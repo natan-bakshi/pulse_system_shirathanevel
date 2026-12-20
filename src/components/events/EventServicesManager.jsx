@@ -13,10 +13,10 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Service } from '@/entities/Service';
-import { Supplier } from '@/entities/Supplier';
+import SupplierFormDialog from '@/components/suppliers/SupplierFormDialog';
+import SupplierContactCard from '@/components/suppliers/SupplierContactCard';
 import ReactQuill from 'react-quill';
 import 'react-quill/dist/quill.snow.css';
-import ContactPicker from '../ui/ContactPicker';
 import { getCurrencySymbol, getEffectiveCurrency, convertCurrency } from '../utils/currencyUtils';
 import { prioritizeSuppliers } from '@/lib/supplierPrioritization';
 import { DEFAULT_EVENT_FIELDS, getField } from '@/lib/eventFields';
@@ -28,6 +28,7 @@ export default function EventServicesManager({
   fieldConfig = DEFAULT_EVENT_FIELDS,
   allServices,
   allSuppliers,
+  onSupplierCreated,
   allPackages = [],
   selectedServices,
   onServicesChange,
@@ -51,6 +52,7 @@ export default function EventServicesManager({
   const [copiedId, setCopiedId] = useState(null);
   const [showNewServiceDialog, setShowNewServiceDialog] = useState(false);
   const [showNewSupplierDialog, setShowNewSupplierDialog] = useState(false);
+  const [contactSupplier, setContactSupplier] = useState(null);
   const [showPackageDialog, setShowPackageDialog] = useState(false);
   const [showAddExistingPackageDialog, setShowAddExistingPackageDialog] = useState(false);
   const [showEditPackageDialog, setShowEditPackageDialog] = useState(false);
@@ -84,13 +86,6 @@ export default function EventServicesManager({
     default_min_suppliers: 0
   });
   
-  const [newSupplier, setNewSupplier] = useState({
-    supplier_name: '',
-    contact_person: '',
-    phone: '',
-    contact_emails: ['']
-  });
-  
   const [packageForm, setPackageForm] = useState({
     package_name: '',
     package_description: '',
@@ -110,7 +105,6 @@ export default function EventServicesManager({
   const [selectedExistingPackage, setSelectedExistingPackage] = useState(null);
   
   const [isSavingNewService, setIsSavingNewService] = useState(false);
-  const [isSavingNewSupplier, setIsSavingNewSupplier] = useState(false);
 
   // Group included services into packages and standalone
   const groupedServices = useMemo(() => {
@@ -237,41 +231,15 @@ export default function EventServicesManager({
     }
   };
 
-  const handleCreateSupplier = async () => {
-    setIsSavingNewSupplier(true);
-    try {
-      const supplierData = {
-        supplier_name: newSupplier.supplier_name,
-        contact_person: newSupplier.contact_person,
-        phone: newSupplier.phone,
-        contact_emails: newSupplier.contact_emails.filter(email => email.trim() !== ''),
-        is_active: true
-      };
-      
-      const createdSupplier = await Supplier.create(supplierData);
-      
-      setNewSupplier({
-        supplier_name: '',
-        contact_person: '',
-        phone: '',
-        contact_emails: ['']
-      });
-      setShowNewSupplierDialog(false);
-      
-      if (selectedServiceForSupplier) {
-        setSupplierFormData(prev => ({
-            ...prev,
-            supplierIds: [...prev.supplierIds, createdSupplier.id]
-        }));
-      }
-      
-      alert(uiTranslate("הספק נוצר בהצלחה"));
-    } catch (error) {
-      console.error("Failed to create supplier:", error);
-      alert(uiTranslate("שגיאה ביצירת הספק"));
-    } finally {
-      setIsSavingNewSupplier(false);
+  const handleSupplierCreated = (createdSupplier) => {
+    onSupplierCreated?.(createdSupplier);
+    if (selectedServiceForSupplier) {
+      setSupplierFormData(prev => ({
+        ...prev,
+        supplierIds: [...new Set([...prev.supplierIds, createdSupplier.id])]
+      }));
     }
+    alert(uiTranslate("הספק נוצר בהצלחה"));
   };
 
   const handleAddMultipleServices = () => {
@@ -1267,9 +1235,9 @@ export default function EventServicesManager({
               <div className="text-xs text-gray-500 mb-1">{uiTranslate("ספקים משובצים:")}</div>
               <div className="flex flex-wrap gap-1">
                 {assignedSuppliers.map(sup => (
-                  <Badge key={sup.id} variant="secondary" className="text-xs">
-                    {sup.supplier_name}
-                  </Badge>
+                  <button key={sup.id} type="button" title={uiTranslate("פתח פרטי ספק")} onClick={() => setContactSupplier(sup)}>
+                    <Badge variant="secondary" className="text-xs hover:underline">{sup.supplier_name}</Badge>
+                  </button>
                 ))}
               </div>
             </div>
@@ -1992,75 +1960,9 @@ export default function EventServicesManager({
         </DialogContent>
       </Dialog>
       
-      <Dialog open={showNewSupplierDialog} onOpenChange={setShowNewSupplierDialog}>
-        <DialogContent 
-          className="max-w-md"
-          onInteractOutside={(e) => e.preventDefault()}
-          onEscapeKeyDown={(e) => e.preventDefault()}
-          onPointerDownOutside={(e) => e.preventDefault()}
-        >
-          <DialogHeader>
-            <DialogTitle>{uiTranslate("יצירת ספק חדש")}</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div className="flex items-end gap-2">
-              <div className="flex-1">
-                <Label>{uiTranslate("שם הספק")}</Label>
-                <Input
-                  value={newSupplier.supplier_name}
-                  onChange={(e) => setNewSupplier(prev => ({ ...prev, supplier_name: e.target.value }))}
-                  placeholder={uiTranslate("שם הספק")}
-                />
-              </div>
-              <ContactPicker 
-                onContactSelect={(contactData) => {
-                  setNewSupplier(prev => ({
-                    ...prev,
-                    supplier_name: contactData.name || prev.supplier_name,
-                    contact_person: contactData.name || prev.contact_person,
-                    phone: contactData.phone || prev.phone,
-                    contact_emails: contactData.email ? [contactData.email] : prev.contact_emails
-                  }));
-                }}
-                className="mb-1"
-              />
-            </div>
-            <div>
-              <Label>{uiTranslate("איש קשר")}</Label>
-              <Input
-                value={newSupplier.contact_person}
-                onChange={(e) => setNewSupplier(prev => ({ ...prev, contact_person: e.target.value }))}
-                placeholder={uiTranslate("שם איש הקשר")}
-              />
-            </div>
-            <div>
-              <Label>{uiTranslate("טלפון")}</Label>
-              <Input
-                value={newSupplier.phone}
-                onChange={(e) => setNewSupplier(prev => ({ ...prev, phone: e.target.value }))}
-                placeholder={uiTranslate("מספר טלפון")}
-              />
-            </div>
-            <div>
-              <Label>{uiTranslate("אימייל")}</Label>
-              <Input
-                type="email"
-                value={newSupplier.contact_emails[0]}
-                onChange={(e) => setNewSupplier(prev => ({ ...prev, contact_emails: [e.target.value] }))}
-                placeholder={uiTranslate("כתובת אימייל")}
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowNewSupplierDialog(false)} disabled={isSavingNewSupplier}>
-              {uiTranslate("ביטול")}
-            </Button>
-            <Button onClick={handleCreateSupplier} disabled={isSavingNewSupplier}>
-              {isSavingNewSupplier ? uiTranslate("שומר...") : uiTranslate("צור ספק")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <SupplierFormDialog open={showNewSupplierDialog} onOpenChange={setShowNewSupplierDialog}
+        suppliers={allSuppliers} onSaved={handleSupplierCreated} lockDismiss/>
+      <SupplierContactCard supplier={contactSupplier} onClose={() => setContactSupplier(null)}/>
 
       <Dialog open={showPackageDialog} onOpenChange={setShowPackageDialog}>
         <DialogContent 
