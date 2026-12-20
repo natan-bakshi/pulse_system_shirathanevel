@@ -88,10 +88,8 @@ test('shared picker is used across supplier, event, transport and settings entry
     assert.ok(importer.includes(marker), marker);
   }
   const consumers = [
-    'src/pages/SupplierManagement.jsx',
+    'src/components/suppliers/SupplierFormDialog.jsx',
     'src/components/assignments/SupplierAssignmentDialog.jsx',
-    'src/components/events/EventsBoard.jsx',
-    'src/components/events/EventServicesManager.jsx',
     'src/components/events/OrganizerContactsSection.jsx',
     'src/components/event-details/ServicesCard.jsx',
     'src/components/contact/ContactSettingsEditor.jsx',
@@ -99,6 +97,9 @@ test('shared picker is used across supplier, event, transport and settings entry
   for (const file of consumers) {
     const source = readFileSync(file, 'utf8');
     assert.match(source, /<ContactPicker\b/, file + ' must retain shared importer');
+  }
+  for (const file of ['src/pages/SupplierManagement.jsx','src/components/events/EventsBoard.jsx','src/components/events/EventServicesManager.jsx','src/components/event-details/ServicesCard.jsx']) {
+    assert.match(readFileSync(file,'utf8'), /<SupplierFormDialog\b/, file+' must retain the importer through the shared supplier form');
   }
 });
 
@@ -116,7 +117,7 @@ test('contact picker shows fallback inside dialog tree, not in an inaccessible p
 });
 
 test('supplier form renders an accessible, persistent import message in the same dialog', () => {
-  const supplier = readFileSync('src/pages/SupplierManagement.jsx', 'utf8');
+  const supplier = readFileSync('src/components/suppliers/SupplierFormDialog.jsx', 'utf8');
   assert.match(supplier, /onImportStatus=\{setContactImportFeedback\}/);
   assert.match(supplier, /contactImportFeedback\.message/);
   assert.match(supplier, /role=\{contactImportFeedback\.kind === 'error' \? 'alert' : 'status'\}/);

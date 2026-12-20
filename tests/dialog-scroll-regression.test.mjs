@@ -11,7 +11,10 @@ const form=read('src/components/events/EventForm.jsx');
 test('FIX-004: modal event form has seven true nested modal roots (not modal=false portals)',()=>{
  assert.match(form,/<Dialog open=\{isOpen\} onOpenChange=\{onClose\}>/);
  const nested=[...manager.matchAll(/<Dialog\s+open=\{[^}]+\}\s+onOpenChange=\{[^}]+\}(?:\s+modal=\{false\})?>/g)];
- assert.equal(nested.length,7,'six formerly nonmodal dialogs plus the existing supplier-assignment modal');
+ assert.equal(nested.length,6,'remaining original modal roots');
+ assert.match(manager,/<SupplierFormDialog open=\{showNewSupplierDialog\}/);
+ assert.match(read('src/components/suppliers/SupplierFormDialog.jsx'),/<Dialog open=\{true\}/);
+ assert.doesNotMatch(read('src/components/suppliers/SupplierFormDialog.jsx'),/modal=\{false\}/);
  assert.ok(nested.every(m=>!m[0].includes('modal={false}')));
  assert.match(packageDialog,/<Dialog open=\{open\} onOpenChange=\{onOpenChange\}>/);
  assert.doesNotMatch(packageDialog,/modal=\{false\}/);

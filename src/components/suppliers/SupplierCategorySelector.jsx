@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import { useLanguage } from '@/i18n/LanguageProvider';
 
 function CategoryServices({entry, loading, failed}) {
@@ -18,9 +17,10 @@ function CategoryServices({entry, loading, failed}) {
 }
 
 export default function SupplierCategorySelector({catalog, selectedCategories, onChange, loading, failed, boardSettingsError}) {
-  const {t,dir}=useLanguage();
+  const {t}=useLanguage();
   const [open,setOpen]=useState(false);
   const [expanded,setExpanded]=useState(null);
+  const [selectedInfo,setSelectedInfo]=useState(null);
   const [newCategory,setNewCategory]=useState('');
   const selected=[...new Set(selectedCategories.map(item=>item.trim()).filter(Boolean))];
   const available=catalog.filter(entry=>!selected.includes(entry.name));
@@ -34,11 +34,12 @@ export default function SupplierCategorySelector({catalog, selectedCategories, o
   return <div className="space-y-2">
     <Label>{t('קטגוריות שיבוץ')}</Label>
     {boardSettingsError&&<p className="text-xs text-amber-700" role="status">{t('לא ניתן לטעון את סימון לוח האירועים')}</p>}
-    <Popover open={open} onOpenChange={value=>{setOpen(value);setExpanded(null);}}>
-      <PopoverTrigger asChild><Button type="button" variant="outline" className="w-full justify-between font-normal">
-        {t('בחר קטגוריה קיימת')}<ChevronDown className="h-4 w-4 opacity-60"/>
-      </Button></PopoverTrigger>
-      <PopoverContent align="start" dir={dir} className="w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-2rem)] p-2">
+    {/* Inline disclosure stays inside the modal's focus and scroll boundary. */}
+    <Button type="button" variant="outline" className="w-full justify-between font-normal"
+      aria-expanded={open} onClick={()=>{setOpen(!open);setExpanded(null);}}>
+      {t('בחר קטגוריה קיימת')}<ChevronDown className={`h-4 w-4 opacity-60 transition-transform ${open?'rotate-180':''}`}/>
+    </Button>
+    {open&&<div className="rounded-md border bg-background p-2 max-h-64 overflow-y-auto overscroll-y-contain touch-pan-y">
         <div className="space-y-1">
           {available.map(entry=><div key={entry.name} className="space-y-1">
             <div className={`flex items-center gap-1 rounded-md ${entry.onBoard?'bg-blue-50 border border-blue-100':'hover:bg-muted'}`}>
@@ -54,8 +55,7 @@ export default function SupplierCategorySelector({catalog, selectedCategories, o
           </div>)}
           {!available.length&&<p className="p-2 text-sm text-muted-foreground">{loading?t('טוען שירותים...'):t('אין קטגוריות נוספות')}</p>}
         </div>
-      </PopoverContent>
-    </Popover>
+    </div>}
     <div className="flex gap-2">
       <Input value={newCategory} onChange={e=>setNewCategory(e.target.value)} placeholder={t('או הקלד קטגוריה חדשה')} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();add(newCategory);}}}/>
       <Button type="button" variant="outline" onClick={()=>add(newCategory)} disabled={!newCategory.trim()} aria-label={t('הוסף קטגוריה')}><Plus className="h-4 w-4"/></Button>
@@ -65,15 +65,14 @@ export default function SupplierCategorySelector({catalog, selectedCategories, o
         const entry=catalog.find(item=>item.name===name)||{name,onBoard:false,services:[]};
         return <Badge key={name} variant="secondary" className={`gap-1 ${entry.onBoard?'bg-blue-50 text-blue-800 border-blue-200':''}`}>
           <Check className="h-3 w-3"/>
-          <Popover>
-            <PopoverTrigger asChild><button type="button" className="inline-flex items-center gap-1 hover:underline" aria-label={t('שירותים בקטגוריה')+' '+name}>
-              {entry.onBoard&&<Table2 className="h-3 w-3"/>}{name}<Info className="h-3 w-3"/>
-            </button></PopoverTrigger>
-            <PopoverContent dir={dir} className="p-2 w-56"><CategoryServices entry={entry} loading={loading} failed={failed}/></PopoverContent>
-          </Popover>
-          <button type="button" onClick={()=>onChange(selected.filter(item=>item!==name))} aria-label={t('הסר קטגוריה')+' '+name} className="p-1 hover:text-red-600"><X className="h-3 w-3"/></button>
+          <button type="button" className="inline-flex items-center gap-1 hover:underline" aria-expanded={selectedInfo===name}
+            onClick={()=>setSelectedInfo(selectedInfo===name?null:name)} aria-label={t('שירותים בקטגוריה')+' '+name}>
+            {entry.onBoard&&<Table2 className="h-3 w-3"/>}{name}<Info className="h-3 w-3"/>
+          </button>
+          <button type="button" onClick={()=>{onChange(selected.filter(item=>item!==name));if(selectedInfo===name)setSelectedInfo(null);}} aria-label={t('הסר קטגוריה')+' '+name} className="p-1 hover:text-red-600"><X className="h-3 w-3"/></button>
         </Badge>;
       })}
     </div>
+    {selectedInfo&&selected.includes(selectedInfo)&&<CategoryServices entry={catalog.find(item=>item.name===selectedInfo)||{name:selectedInfo,services:[]}} loading={loading} failed={failed}/>}
   </div>;
 }
