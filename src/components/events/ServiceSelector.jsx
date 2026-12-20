@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Service } from '@/entities/Service';
+import ServiceFormDialog from '@/components/services/ServiceFormDialog';
 import { Supplier } from '@/entities/Supplier';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -39,15 +40,6 @@ export default function ServiceSelector({ selectedServices, onServicesChange, co
   const [savingDescription, setSavingDescription] = useState(null);
   
   const [showNewServiceDialog, setShowNewServiceDialog] = useState(false);
-  const [newService, setNewService] = useState({
-    service_name: '',
-    service_description: '',
-    category: '',
-    base_price: '',
-    default_includes_vat: false
-  });
-  const [isSavingService, setIsSavingService] = useState(false);
-
   const [showNewSupplierDialog, setShowNewSupplierDialog] = useState(false);
   const [newSupplier, setNewSupplier] = useState({
     supplier_name: '',
@@ -162,36 +154,8 @@ export default function ServiceSelector({ selectedServices, onServicesChange, co
     onServicesChange(updatedServices);
   };
 
-  const handleCreateService = async () => {
-    setIsSavingService(true);
-    try {
-      const serviceData = {
-        service_name: newService.service_name,
-        service_description: newService.service_description,
-        category: newService.category,
-        base_price: parseFloat(newService.base_price) || 0,
-        default_includes_vat: newService.default_includes_vat,
-        is_active: true
-      };
-      
-      const createdService = await Service.create(serviceData);
-      setAllServices(prev => [...prev, createdService]);
-      
-      setNewService({
-        service_name: '',
-        service_description: '',
-        category: '',
-        base_price: '',
-        default_includes_vat: false
-      });
-      setShowNewServiceDialog(false);
-      
-    } catch (error) {
-      console.error("Failed to create service:", error);
-      alert(uiTranslate("שגיאה ביצירת השירות"));
-    } finally {
-      setIsSavingService(false);
-    }
+  const handleServiceCreated = createdService => {
+    setAllServices(prev=>prev.some(row=>row.id===createdService.id)?prev:[...prev,createdService]);
   };
 
   const handleCreateSupplier = async () => {
@@ -389,64 +353,8 @@ export default function ServiceSelector({ selectedServices, onServicesChange, co
         )
       })}
       
-      <Dialog open={showNewServiceDialog} onOpenChange={setShowNewServiceDialog}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>{uiTranslate("יצירת שירות חדש")}</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div>
-              <Label>{uiTranslate("שם השירות")}</Label>
-              <Input
-                value={newService.service_name}
-                onChange={(e) => setNewService(prev => ({ ...prev, service_name: e.target.value }))}
-                placeholder={uiTranslate("שם השירות")}
-              />
-            </div>
-            <div>
-              <Label>{uiTranslate("תיאור השירות")}</Label>
-              <Textarea
-                value={newService.service_description}
-                onChange={(e) => setNewService(prev => ({ ...prev, service_description: e.target.value }))}
-                placeholder={uiTranslate("תיאור מפורט של השירות")}
-              />
-            </div>
-            <div>
-              <Label>{uiTranslate("קטגוריה")}</Label>
-              <Input
-                value={newService.category}
-                onChange={(e) => setNewService(prev => ({ ...prev, category: e.target.value }))}
-                placeholder={uiTranslate("קטגורית השירות")}
-              />
-            </div>
-            <div>
-              <Label>{uiTranslate("מחיר בסיס")}</Label>
-              <Input
-                type="number"
-                value={newService.base_price}
-                onChange={(e) => setNewService(prev => ({ ...prev, base_price: e.target.value }))}
-                placeholder="0"
-              />
-            </div>
-            <div className="flex items-center space-x-2 space-x-reverse">
-              <Checkbox
-                id="new-service-vat"
-                checked={newService.default_includes_vat}
-                onCheckedChange={(checked) => setNewService(prev => ({ ...prev, default_includes_vat: checked }))}
-              />
-              <Label htmlFor="new-service-vat">{uiTranslate("כולל מע\"מ כברירת מחדל")}</Label>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowNewServiceDialog(false)} disabled={isSavingService}>
-              {uiTranslate("ביטול")}
-            </Button>
-            <Button onClick={handleCreateService} disabled={isSavingService}>
-              {isSavingService ? uiTranslate("שומר...") : uiTranslate("צור שירות")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ServiceFormDialog open={showNewServiceDialog} onOpenChange={setShowNewServiceDialog}
+        services={allServices} onSaved={handleServiceCreated}/>
       
       <Dialog open={showNewSupplierDialog} onOpenChange={setShowNewSupplierDialog}>
         <DialogContent className="max-w-md">

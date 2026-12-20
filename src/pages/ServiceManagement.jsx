@@ -16,7 +16,6 @@ import {persistCatalogEnglish} from '@/lib/catalogEnglish';
 import ServiceFormDialog from '@/components/services/ServiceFormDialog';
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import ExportDialog from "../components/export/ExportDialog";
 import { DragDropContext, Droppable, Draggable } from "@hello-pangea/dnd";
 

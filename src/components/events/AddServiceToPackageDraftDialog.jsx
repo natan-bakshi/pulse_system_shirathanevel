@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Search } from 'lucide-react';
+import { Search, Plus } from 'lucide-react';
 import {useLanguage} from '@/i18n/LanguageProvider';
 
 export default function AddServiceToPackageDraftDialog({
@@ -16,7 +16,9 @@ export default function AddServiceToPackageDraftDialog({
   filteredServices,
   selected,
   setSelected,
-  onAdd
+  onAdd,
+  onCreateNewService,
+  children
 }) {
   const {t: uiTranslate}=useLanguage();
   // Nested inside modal EventForm. Radix must treat this dialog as the top
@@ -34,7 +36,10 @@ export default function AddServiceToPackageDraftDialog({
         </DialogHeader>
         <div className="space-y-4">
           <div>
-            <Label>{uiTranslate("בחר שירותים להוספה")}</Label>
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <Label>{uiTranslate("בחר שירותים להוספה")}</Label>
+              {onCreateNewService&&<Button type="button" size="sm" variant="outline" onClick={onCreateNewService}><Plus className="h-4 w-4 ml-1"/>{uiTranslate("צור שירות חדש")}</Button>}
+            </div>
             <div className="relative mb-2">
               <Search className="absolute right-3 top-3 h-4 w-4 text-gray-400" />
               <Input
@@ -68,6 +73,7 @@ export default function AddServiceToPackageDraftDialog({
           <Button variant="outline" onClick={() => { onOpenChange(false); setSearchTerm(''); }}>{uiTranslate("ביטול")}</Button>
           <Button onClick={onAdd} disabled={selected.length === 0} className="bg-red-800 hover:bg-red-700">{uiTranslate("הוסף לחבילה")}</Button>
         </DialogFooter>
+        {children}
       </DialogContent>
     </Dialog>
   );

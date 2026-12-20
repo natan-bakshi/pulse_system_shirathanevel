@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Service } from '@/entities/Service';
+import ServiceFormDialog from '@/components/services/ServiceFormDialog';
 import SupplierFormDialog from '@/components/suppliers/SupplierFormDialog';
 import SupplierContactCard from '@/components/suppliers/SupplierContactCard';
 import ReactQuill from 'react-quill';
@@ -28,6 +28,7 @@ import {useLanguage} from '@/i18n/LanguageProvider';
 export default function EventServicesManager({
   fieldConfig = DEFAULT_EVENT_FIELDS,
   allServices,
+  onServiceCreated,
   allSuppliers,
   onSupplierCreated,
   allPackages = [],
@@ -51,7 +52,7 @@ export default function EventServicesManager({
   const field = key => getField(fieldConfig, key);
   const [expandedServices, setExpandedServices] = useState({});
   const [copiedId, setCopiedId] = useState(null);
-  const [showNewServiceDialog, setShowNewServiceDialog] = useState(false);
+  const [serviceCreateContext,setServiceCreateContext]=useState(null);
   const [showNewSupplierDialog, setShowNewSupplierDialog] = useState(false);
   const [contactSupplier, setContactSupplier] = useState(null);
   const [showPackageDialog, setShowPackageDialog] = useState(false);
@@ -78,15 +79,6 @@ export default function EventServicesManager({
   const [directPackageServiceSearch, setDirectPackageServiceSearch] = useState('');
   const [directPackageSelectedServices, setDirectPackageSelectedServices] = useState([]);
   
-  const [newService, setNewService] = useState({
-    service_name: '',
-    service_description: '',
-    category: '',
-    base_price: '',
-    default_includes_vat: false,
-    default_min_suppliers: 0
-  });
-  
   const [packageForm, setPackageForm] = useState({
     package_name: '',
     package_description: '',
@@ -105,7 +97,6 @@ export default function EventServicesManager({
   
   const [selectedExistingPackage, setSelectedExistingPackage] = useState(null);
   
-  const [isSavingNewService, setIsSavingNewService] = useState(false);
 
   // Group included services into packages and standalone
   const groupedServices = useMemo(() => {
@@ -179,30 +170,18 @@ export default function EventServicesManager({
     setExpandedServices(prev => ({ ...prev, [itemId]: !prev[itemId] }));
   };
 
-  const handleCreateService = async () => {
-    setIsSavingNewService(true);
-    try {
-      const serviceData = {
-        service_name: newService.service_name,
-        service_description: newService.service_description,
-        category: newService.category,
-        base_price: parseFloat(newService.base_price) || 0,
-        default_includes_vat: newService.default_includes_vat,
-        default_min_suppliers: parseInt(newService.default_min_suppliers) || 0,
-        is_active: true
-      };
-      
-      const createdService = await Service.create(serviceData);
-      
-      setNewService({
-        service_name: '',
-        service_description: '',
-        category: '',
-        base_price: '',
-        default_includes_vat: false,
-        default_min_suppliers: 0
-      });
-      
+  const handleServiceCreated = createdService => {
+    onServiceCreated?.(createdService);
+    if(serviceCreateContext==='new-package'){
+      setPackageForm(prev=>({...prev,selectedServices:[...new Set([...prev.selectedServices,createdService.id])]}));
+      setPackageServiceSearchTerm('');
+      return;
+    }
+    if(serviceCreateContext==='existing-package'){
+      setDirectPackageSelectedServices(prev=>[...new Set([...prev,createdService.id])]);
+      setDirectPackageServiceSearch('');
+      return;
+    }
       const newServiceEntry = {
         id: `temp_${Date.now()}`,
         service_id: createdService.id,
@@ -222,14 +201,6 @@ export default function EventServicesManager({
       };
       
       onServicesChange([...selectedServices, newServiceEntry]);
-      setShowNewServiceDialog(false);
-      alert(uiTranslate("השירות נוצר בהצלחה"));
-    } catch (error) {
-      console.error("Failed to create service:", error);
-      alert(uiTranslate("שגיאה ביצירת השירות"));
-    } finally {
-      setIsSavingNewService(false);
-    }
   };
 
   const handleSupplierCreated = (createdSupplier) => {
@@ -846,7 +817,10 @@ export default function EventServicesManager({
     
     const isSelected = selectedServicesForAction.includes(service.id);
 
-    return (
+    const serviceFormDialog=<ServiceFormDialog open={!!serviceCreateContext} services={allServices}
+    onOpenChange={open=>{if(!open)setServiceCreateContext(null);}} onSaved={handleServiceCreated}/>;
+
+  return (
       <div className="flex flex-col lg:flex-row lg:justify-between lg:items-start mb-2 gap-2">
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-1">
@@ -1481,7 +1455,7 @@ export default function EventServicesManager({
               {/* Create New Service Option */}
               <div 
                 className="flex items-center p-2 hover:bg-blue-50 rounded-md cursor-pointer text-blue-700 font-medium text-sm transition-colors border border-transparent hover:border-blue-100 mb-1"
-                onClick={() => setShowNewServiceDialog(true)}
+                onClick={() => setServiceCreateContext("event")}
               >
                 <Plus className="h-4 w-4 ml-2" />
                 {uiTranslate("צור שירות חדש")}
@@ -1701,7 +1675,8 @@ export default function EventServicesManager({
         selected={directPackageSelectedServices}
         setSelected={setDirectPackageSelectedServices}
         onAdd={handleAddServicesDirectlyToPackage}
-      />
+        onCreateNewService={()=>setServiceCreateContext('existing-package')}
+      >{serviceCreateContext==='existing-package'&&serviceFormDialog}</AddServiceToPackageDraftDialog>
 
       {/* Supplier Assignment Dialog */}
       <Dialog open={showSupplierDialog} onOpenChange={setShowSupplierDialog}>
@@ -1868,95 +1843,8 @@ export default function EventServicesManager({
         </DialogContent>
       </Dialog>
 
-      <Dialog open={showNewServiceDialog} onOpenChange={setShowNewServiceDialog}>
-        <DialogContent 
-          className="max-w-md"
-          onInteractOutside={(e) => e.preventDefault()}
-          onEscapeKeyDown={(e) => e.preventDefault()}
-          onPointerDownOutside={(e) => e.preventDefault()}
-        >
-          <DialogHeader>
-            <DialogTitle>{uiTranslate("יצירת שירות חדש")}</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div>
-              <Label>{uiTranslate("שם השירות")}</Label>
-              <Input
-                value={newService.service_name}
-                onChange={(e) => setNewService(prev => ({ ...prev, service_name: e.target.value }))}
-                placeholder={uiTranslate("שם השירות")}
-              />
-            </div>
-            <div>
-              <Label>{uiTranslate("תיאור השירות")}</Label>
-              <ReactQuill
-                value={newService.service_description}
-                onChange={(value) => setNewService(prev => ({ ...prev, service_description: value }))}
-                modules={{
-                  toolbar: [
-                    ['bold', 'italic', 'underline'],
-                    [{ 'list': 'ordered'}, { 'list': 'bullet' }],
-                    ['clean']
-                  ],
-                  clipboard: { matchVisual: false },
-                }}
-                formats={['bold', 'italic', 'underline', 'list', 'bullet', 'header', 'align', 'link']}
-                placeholder={uiTranslate("תיאור מפורט של השירות")}
-              />
-            </div>
-            <div>
-              <Label>{uiTranslate("קטגוריה")}</Label>
-              <Input
-                value={newService.category}
-                onChange={(e) => setNewService(prev => ({ ...prev, category: e.target.value }))}
-                placeholder={uiTranslate("קטגורית השירות")}
-              />
-            </div>
-            <div>
-              <Label>{uiTranslate("מחיר בסיס")}</Label>
-              <Input
-                type="number"
-                value={newService.base_price}
-                onChange={(e) => setNewService(prev => ({ ...prev, base_price: e.target.value }))}
-                placeholder="0"
-              />
-            </div>
-            <div>
-              <Label>{uiTranslate("מספר ספקים מינימלי")}</Label>
-              <Select
-                value={String(newService.default_min_suppliers)}
-                onValueChange={(value) => setNewService(prev => ({ ...prev, default_min_suppliers: parseInt(value) }))}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="0" />
-                </SelectTrigger>
-                <SelectContent>
-                  {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(num => (
-                    <SelectItem key={num} value={String(num)}>{num}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex items-center space-x-2 space-x-reverse">
-              <Checkbox
-                id="new-service-vat"
-                checked={newService.default_includes_vat}
-                onCheckedChange={(checked) => setNewService(prev => ({ ...prev, default_includes_vat: checked }))}
-              />
-              <Label htmlFor="new-service-vat">{uiTranslate("כולל מע\"מ כברירת מחדל")}</Label>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowNewServiceDialog(false)} disabled={isSavingNewService}>
-              {uiTranslate("ביטול")}
-            </Button>
-            <Button onClick={handleCreateService} disabled={isSavingNewService}>
-              {isSavingNewService ? uiTranslate("שומר...") : uiTranslate("צור שירות")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-      
+      {serviceCreateContext==='event'&&serviceFormDialog}
+
       <SupplierFormDialog open={showNewSupplierDialog} onOpenChange={setShowNewSupplierDialog}
         suppliers={allSuppliers} onSaved={handleSupplierCreated} lockDismiss/>
       <SupplierContactCard supplier={contactSupplier} onClose={() => setContactSupplier(null)}/>
@@ -2006,6 +1894,7 @@ export default function EventServicesManager({
             <div>
               <div className="flex items-center justify-between gap-2 mb-1">
                 <Label>{uiTranslate("בחר שירותים")}</Label>
+                <Button type="button" size="sm" variant="outline" onClick={()=>setServiceCreateContext('new-package')}><Plus className="h-4 w-4 ml-1"/>{uiTranslate("צור שירות חדש")}</Button>
                 {newPackageSelectedCount > 0 && <span className="text-xs text-gray-500">{newPackageSelectedCount} {uiTranslate("שירותים נבחרים")}</span>}
               </div>
               <div className="relative mb-2">
@@ -2045,6 +1934,7 @@ export default function EventServicesManager({
             <Button type="button" variant="outline" onClick={() => setShowPackageDialog(false)}>{uiTranslate("ביטול")}</Button>
             <Button type="button" onClick={handleCreatePackage} disabled={newPackageSelectedCount === 0 || !packageForm.package_name.trim()}>{uiTranslate("צור חבילה")}</Button>
           </DialogFooter>
+          {serviceCreateContext==='new-package'&&serviceFormDialog}
         </DialogContent>
       </Dialog>
 
