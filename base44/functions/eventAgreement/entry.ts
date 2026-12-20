@@ -18,9 +18,9 @@ import { completeAgreementDeposit } from "../../shared/agreementDeposit.ts";
 import { persistAgreementPdf } from "../../shared/agreementPdf.ts";
 import { agreementLanguage, closingCopy, localizedAgreement, renderClosingMessage } from "../../shared/closingLanguage.ts";
 import {loadQuoteTranslations,isHebrew,translateOrMissing} from '../../shared/quoteLocalization.ts';
-import {customerMessageTemplate} from '../../shared/customerMessageTone.ts';
+import {closingMessageTemplate} from '../../shared/customerMessageTone.ts';
 
-import { closingClauses, withoutCardClauses } from "../../shared/closingClauses.ts";
+import { closingClauses, withoutCardClauses, mentionsExceptionalCharges } from "../../shared/closingClauses.ts";
 import { reminderTime } from "../../shared/agreementReminderTime.ts";
 import { milestoneEditPreview, updateAgreementMilestones } from "../../shared/agreementMilestoneChanges.ts";
 import { effectiveDeposit, effectiveMilestones } from "../../shared/agreementRules.ts";
@@ -46,14 +46,14 @@ async function requirePublic(client,body,session=false){
  if(!validSession&&!validLink)throw new AgreementError("הקישור פג תוקף או שנדרש אימות מחדש",403);
  return a;
 }
-function notifications(body,config){
+function notifications(body,config,snapshot=null){
  return {enabled:bool(body?.enabled,config.closing_reminder_enabled!=="false"),
  days:Math.min(60,Math.max(0,Math.floor(Number(body?.days??config.closing_reminder_days??3)||0))),
  time:/^([01]\d|2[0-3]):[0-5]\d$/.test(body?.time||"")?body.time:(config.closing_reminder_time||"09:00"),
  language:agreementLanguage(body?.language||config.closing_message_language),
- template:cleanText(customerMessageTemplate('milestone',
+ template:cleanText(closingMessageTemplate('milestone',
   body?.language||config.closing_message_language,
-  body?.template||config[(body?.language||config.closing_message_language)==="en"?'closing_message_template_en':'closing_message_template']),4000),
+  body?.template||config[(body?.language||config.closing_message_language)==="en"?'closing_message_template_en':'closing_message_template'],snapshot),4000),
  notify_admin:bool(body?.notify_admin,config.closing_notify_admin!=="false")};
 }
 async function preview(client,base44,eventId,config){
@@ -101,10 +101,12 @@ async function preview(client,base44,eventId,config){
    milestones:defaultMilestones(f.finalTotal,deposit,event.event_date,undefined,lang)}];
  }));
  const englishReady=!!enTerms&&englishMissing.size===0;
+ const englishReadyWithoutExceptional=!!enTerms&&[...englishMissing].every(k=>k==='closing_exceptional_text_en.contains_hebrew');
  const form_language=englishReady?agreementLanguage(config.closing_form_language):'he';
  const selected=translations[form_language];
  const sourceHash=await digest(canonical({translations,quoteFile:selected.quote_file,total:f.finalTotal,currency:f.currency,event_date:event.event_date,existingDeposit}));
  return {event,sourceHash,translations,available_languages:englishReady?['he','en']:['he'],
+  available_languages_without_exceptional:englishReadyWithoutExceptional?['he','en']:['he'],exceptional_enabled:true,
   english_missing:[...englishMissing].slice(0,60),english_terms_configured:!!enTerms,
   english_pdf_missing:!!enTerms&&!!(event.quote_history||[]).length&&!translations.en.quote_file,
   form_language,message_language:agreementLanguage(config.closing_message_language),
@@ -141,7 +143,7 @@ async function finishDocument(client,a,backendClient=null){
   try{
    // Store the private file URI in the outbox. The worker creates a fresh signed
    // URL at dispatch, so a long queue cannot expire an agreement attachment.
-   const d=await deliver(client,a,"signed_copy",a.id+":signed_copy",renderClosingMessage(await settings(client),"signed",a.notifications?.language||a.snapshot.message_language,{event_name:localizedAgreement(a.snapshot,a.notifications?.language||a.snapshot.message_language).event_name,customer_name:a.recipient_name}),{uri:a.pdf_uri,name:"agreement-"+a.id+".pdf"},{},backendClient);
+   const d=await deliver(client,a,"signed_copy",a.id+":signed_copy",renderClosingMessage(await settings(client),"signed",a.notifications?.language||a.snapshot.message_language,{event_name:localizedAgreement(a.snapshot,a.notifications?.language||a.snapshot.message_language).event_name,customer_name:a.recipient_name},a.snapshot),{uri:a.pdf_uri,name:"agreement-"+a.id+".pdf"},{},backendClient);
    a=await client.entities.EventAgreement.update(a.id,{copy_state:d.state});
   }catch{a=await client.entities.EventAgreement.update(a.id,{copy_state:"unknown"});}
  }
@@ -229,7 +231,7 @@ export default Deno.serve(async req=>{
      await client.entities.EventAgreement.update(a.id,{otp_hash:await digest(a.id+":"+code),otp_sent_at:new Date().toISOString(),otp_expires_at:new Date(Date.now()+600000).toISOString(),otp_sends:(a.otp_sends||0)+1});
      const otpLanguage=body.language==='en'&&a.snapshot?.translations?.en?.terms?.trim()?'en':
       (body.language==='he'?'he':(a.notifications?.language||a.snapshot.message_language));
-     await deliver(client,a,"verification",a.id+":otp:"+((a.otp_sends||0)+1),renderClosingMessage(await settings(client),"otp",otpLanguage,{code,customer_name:a.recipient_name,event_name:a.snapshot.event_name}),null,{},base44);
+     await deliver(client,a,"verification",a.id+":otp:"+((a.otp_sends||0)+1),renderClosingMessage(await settings(client),"otp",otpLanguage,{code,customer_name:a.recipient_name,event_name:a.snapshot.event_name},a.snapshot),null,{},base44);
      await audit(client,a,"verification_sent","customer");return Response.json({sent:true});
     }
     if(action==="admin_verify"){
@@ -384,7 +386,10 @@ export default Deno.serve(async req=>{
    const executeCreate=async lockedId=>{
    if(body.sourceHash!==p.sourceHash)throw new AgreementError("פרטי האירוע השתנו מאז התצוגה; יש לפתוח טיוטה מחדש",409);
    const formLanguage=agreementLanguage(body.form_language);
-   if(formLanguage==='en'&&!p.available_languages.includes('en'))
+   if(body.exceptional_enabled!==undefined&&typeof body.exceptional_enabled!=="boolean")throw new AgreementError("בחירת הרשאת חיוב לא תקינה");
+   const exceptionalEnabled=!!body.require_token&&body.exceptional_enabled!==false;
+   const availableLanguages=exceptionalEnabled?p.available_languages:p.available_languages_without_exceptional;
+   if(formLanguage==='en'&&!availableLanguages.includes('en'))
     throw new AgreementError('כדי להנפיק הסכם באנגלית יש להשלים תרגומי שירותים ופרטי בנק ולהגדיר תנאי התקשרות באנגלית. חסרים: '+p.english_missing.join(', ').slice(0,900),409);
    const name=cleanText(body.name,120),phone=normalizeIsraeliPhone(body.phone),email=cleanText(body.email,200);
    if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new AgreementError("כתובת אימייל לא תקינה");
@@ -411,24 +416,27 @@ export default Deno.serve(async req=>{
     if(body.require_deposit!==false&&p.existing_deposit>0&&Math.abs(milestones[0].amount-p.existing_deposit)>0.01)throw new Error("התשלום הראשון שכבר נקלט הוא סכום המקדמה בהסכם");
     if(body.require_deposit===false&&milestones[0].amount>0)throw new Error("יש להגדיר אבן דרך נוספת כשמוותרים על מקדמה");
    }catch(e){throw new AgreementError(e.message);}
-   const regular=roundMoney(body.regular_cap),exceptional=roundMoney(body.exceptional_cap);
-   if(!Number.isFinite(regular)||!Number.isFinite(exceptional)||regular<0||exceptional<0)throw new AgreementError("תקרות חיוב לא תקינות");
+   const regular=roundMoney(body.regular_cap),exceptional=exceptionalEnabled?roundMoney(body.exceptional_cap):0;
+   if(!Number.isFinite(regular)||regular<0||(exceptionalEnabled&&(!Number.isFinite(exceptional)||exceptional<0)))throw new AgreementError("תקרות חיוב לא תקינות");
    const baseVariant=p.translations[formLanguage];
-   const clauses=closingClauses(baseVariant.clauses,!!body.require_token,!!body.require_deposit).map(c=>({...c,text:cleanText(body.clauses?.find(x=>x.code===c.code)?.text||c.text,12000)}));
+   const clauses=closingClauses(baseVariant.clauses,!!body.require_token,!!body.require_deposit,exceptionalEnabled).map(c=>({...c,text:cleanText(body.clauses?.find(x=>x.code===c.code)?.text||c.text,12000)}));
    const terms=cleanText(body.terms||baseVariant.terms,60000);if(!terms)throw new AgreementError("יש להגדיר תנאי התקשרות לפני שליחה");
-   const notification=notifications({...body.notifications,language:body.message_language},config);
+   const notification=notifications({...body.notifications,language:body.message_language},config,{exceptional_enabled:exceptionalEnabled});
    const translations=Object.fromEntries(Object.entries(p.translations).map(([lang,base])=>{
     const supplied=body.translations?.[lang]||{};
     return [lang,{...base,
      terms:lang===formLanguage?terms:cleanText(supplied.terms||base.terms,60000),
-     clauses:lang===formLanguage?clauses:closingClauses(base.clauses,!!body.require_token,!!body.require_deposit).map(c=>({...c,text:cleanText(supplied.clauses?.find(x=>x.code===c.code)?.text||c.text,12000)})),
+     clauses:lang===formLanguage?clauses:closingClauses(base.clauses,!!body.require_token,!!body.require_deposit,exceptionalEnabled).map(c=>({...c,text:cleanText(supplied.clauses?.find(x=>x.code===c.code)?.text||c.text,12000)})),
      milestones:milestones.map((m,i)=>({...m,label:cleanText(lang===formLanguage?m.label:(supplied.milestones?.[i]?.label||base.milestones[i]?.label),150)}))
     }];
    }));
+   // Do not silently modify custom legal text that conflicts with the requested authorization.
+   if(body.exceptional_enabled===false&&Object.values(translations).some(v=>[v.terms,...v.clauses.map(c=>c.text),...v.milestones.map(m=>m.label)].some(mentionsExceptionalCharges)))
+    throw new AgreementError("יש להסיר את האזכור לחיוב חריג מהנוסח המותאם לפני שמירת הסכם ללא הרשאה זו.");
    const snapshot={recipient_name:name,recipient_phone:phone,recipient_email:email,event_id:body.eventId,event_name:baseVariant.event_name,event_date:p.event.event_date,total:p.total,currency:p.currency,form_language:formLanguage,message_language:notification.language,translations,quote_text:baseVariant.quote_text,quote_summary:baseVariant.quote_summary,quote_file:baseVariant.quote_file,terms,clauses,milestones,
-    deposit:milestones[0].amount,deposit_paid_at_creation:!!body.require_deposit&&p.existing_deposit>0,bank_details:baseVariant.bank_details,regular_cap:regular,regular_cap_paid_offset:p.existing_deposit>0?roundMoney(p.quote_summary.paid):0,exceptional_cap:exceptional,
+    deposit:milestones[0].amount,deposit_paid_at_creation:!!body.require_deposit&&p.existing_deposit>0,bank_details:baseVariant.bank_details,regular_cap:exceptionalEnabled?regular:Math.min(regular,p.total),regular_cap_paid_offset:p.existing_deposit>0?roundMoney(p.quote_summary.paid):0,exceptional_enabled:exceptionalEnabled,
     fee_config:Object.fromEntries(["processing_fee_enabled","processing_fee_type","processing_fee_value","processing_fee_label"].map(k=>[k,config[k]||""])),
-    exceptional_notice:config.closing_exceptional_notice!=="false",exceptional_notice_days:Math.max(0,Number(config.closing_exceptional_notice_days)||0),
+    ...(exceptionalEnabled?{exceptional_cap:exceptional,exceptional_notice:config.closing_exceptional_notice!=="false",exceptional_notice_days:Math.max(0,Number(config.closing_exceptional_notice_days)||0)}:{}),
     require_token:!!body.require_token,require_deposit:!!body.require_deposit};
    const a=await client.entities.EventAgreement.create({
     event_id:body.eventId,version:Math.max(0,...old.map(x=>x.version))+1,state:"draft",active:false,revision:0,busy_operation:"",
@@ -486,7 +494,7 @@ export default Deno.serve(async req=>{
      try{
       const delivery=await deliver(client,a,"invitation",a.id+":invitation:"+a.revision,
        renderClosingMessage(config,"invitation",a.notifications?.language||a.snapshot.message_language,
-       {customer_name:a.recipient_name,event_name:localizedAgreement(a.snapshot,a.notifications?.language||a.snapshot.message_language).event_name,link:url}),null,{},base44);
+       {customer_name:a.recipient_name,event_name:localizedAgreement(a.snapshot,a.notifications?.language||a.snapshot.message_language).event_name,link:url},a.snapshot),null,{},base44);
       // "Queued" is not "accepted by provider". Never tell the administrator
       // that the customer has received an invitation on enqueue alone.
       if(!['queued','accepted'].includes(delivery.state))
@@ -528,7 +536,7 @@ export default Deno.serve(async req=>{
     return Response.json({url:signed_url});
    }
    if(action==="notifications"){
-    const n=notifications(body.notifications,config);
+    const n=notifications(body.notifications,config,a.snapshot);
     await client.entities.EventAgreement.update(a.id,{notifications:n,send_copy:!!body.send_copy,...(body.send_copy&&a.copy_state==="disabled"?{copy_state:"pending"}:{})});
     for(const m of await readAll(client.entities.PaymentMilestone,{agreement_id:a.id})){
      if(m.message_state==="pending")await client.entities.PaymentMilestone.update(m.id,{notification_enabled:n.enabled,template:n.template,notify_at:reminderTime(m.due_date,n.days,n.time)});
