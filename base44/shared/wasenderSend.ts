@@ -1,3 +1,4 @@
+import { assertHolyDaySendAllowed } from './quietHours.ts';
 // WasenderAPI session-scoped WhatsApp transport.
 // Reference: https://api.wasenderapi.com/api-docs/messages/send-text-message
 // Only store the Session API Key in Base44 server-side Secrets (never in frontend or git).
@@ -39,6 +40,7 @@ function wasenderError(status: number, uncertain: boolean, retryAfterSeconds = 0
 async function requestWasender(path: string, { method = 'GET', payload }: { method?: string; payload?: Record<string, unknown> } = {}) {
   const token = Deno.env.get('WASENDER_API_KEY');
   if (!token) throw new Error('WasenderAPI session key not configured');
+  if (path === '/api/send-message') assertHolyDaySendAllowed();
   let response;
   try {
     response = await fetch(BASE_URL + path, {

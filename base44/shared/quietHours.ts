@@ -73,30 +73,91 @@ function jerusalemOffsetMinutes(date) {
     return Math.round((asUtc - date.getTime()) / 60000);
 }
 
-/** שבת: שישי מ-16:00 עד שבת 20:00 (שעון ירושלים). */
-export function isShabbat(now = new Date()) {
-    const p = getJerusalemParts(now);
-    if (p.weekday === 'Fri' && p.hour >= 16) return true;
-    if (p.weekday === 'Sat' && p.hour < 20) return true;
-    return false;
+// Global business-message policy, independent of recipient preferences.
+// Israel calendar; Jerusalem geographic reference. Candle-lighting guard starts
+// 45 min before computed sea-level sunset (40 min + 5 min tolerance), ends
+// 75 min after sunset (72 min + tolerance). No external API or date table.
+// Intl Hebrew calendar converts the CIVIL daytime date; the preceding evening
+// is included explicitly, so successive days form a single uninterrupted block.
+const hebrewDate = new Intl.DateTimeFormat('en-u-ca-hebrew', {
+    timeZone: TIMEZONE, day: 'numeric', month: 'long', year: 'numeric'
+});
+const RAD = Math.PI / 180;
+const DAY_MS = 86400000;
+const solarCache = new Map();
+function holyCivilDay(day) {
+    if (day.getUTCDay() === 6) return true;
+    const parts = hebrewDate.formatToParts(day);
+    const month = parts.find(p => p.type === 'month')?.value;
+    const date = Number(parts.find(p => p.type === 'day')?.value);
+    if (!month || !date) throw new Error('Hebrew calendar unavailable');
+    return (month === 'Tishri' && [1, 2, 10, 15, 22].includes(date))
+        || (month === 'Nisan' && [15, 21].includes(date))
+        || (month === 'Sivan' && date === 6);
+}
+// NOAA fractional-year solar equation: sunset at zenith 90.833 degrees.
+// UTC minutes from the Gregorian civil date; no host timezone dependency.
+function jerusalemSunset(day) {
+    const key = day.toISOString().slice(0, 10);
+    const cached = solarCache.get(key);
+    if (cached !== undefined) return cached;
+    const y = day.getUTCFullYear();
+    const dayOfYear = Math.floor((Date.UTC(y, day.getUTCMonth(), day.getUTCDate()) - Date.UTC(y, 0, 1)) / DAY_MS) + 1;
+    const yearDays = (Date.UTC(y + 1, 0, 1) - Date.UTC(y, 0, 1)) / DAY_MS;
+    const g = 2 * Math.PI / yearDays * (dayOfYear - 1 + 0.25);
+    const eq = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g)
+        - 0.014615 * Math.cos(2*g) - 0.040849 * Math.sin(2*g));
+    const decl = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g)
+        - 0.006758 * Math.cos(2*g) + 0.000907 * Math.sin(2*g)
+        - 0.002697 * Math.cos(3*g) + 0.00148 * Math.sin(3*g);
+    const lat = 31.778 * RAD;
+    const ha = Math.acos(Math.cos(90.833 * RAD) / (Math.cos(lat) * Math.cos(decl))
+        - Math.tan(lat) * Math.tan(decl)) / RAD;
+    const minutes = 720 - 4 * (35.235 - ha) - eq;
+    const result = Date.UTC(y, day.getUTCMonth(), day.getUTCDate()) + minutes * 60000;
+    if (!Number.isFinite(result)) throw new Error('Jerusalem sunset unavailable');
+    if (solarCache.size > 400) solarCache.clear();
+    solarCache.set(key, result);
+    return result;
 }
 
-/** מועד יציאת השבת הקרוב: שבת 20:00 שעון ירושלים. */
-export function getShabbatEndTime(now = new Date()) {
+export function resolveHolyDayDelay(now = new Date()) {
     const p = getJerusalemParts(now);
-    let daysToAdd = 0;
-    if (p.weekday === 'Fri') daysToAdd = 1;
-    else if (p.weekday !== 'Sat') daysToAdd = (6 - p.weekdayIndex + 7) % 7;
-    // הזזת יום נעשית על התאריך הירושלמי עצמו (לא setHours מקומי).
-    const base = Date.UTC(p.year, p.month - 1, p.day + daysToAdd, 12, 0, 0);
-    const target = new Date(base);
-    return fromJerusalemWallClock(
-        target.getUTCFullYear(),
-        target.getUTCMonth() + 1,
-        target.getUTCDate(),
-        20,
-        0
-    );
+    const day = new Date(Date.UTC(p.year, p.month - 1, p.day, 12));
+    const at = now.getTime();
+    // If today or tomorrow is holy, determine whether the interval is active.
+    for (const offset of [0, 1]) {
+        const holyDay = new Date(day.getTime() + offset * DAY_MS);
+        if (!holyCivilDay(holyDay)) continue;
+        const start = jerusalemSunset(new Date(holyDay.getTime() - DAY_MS)) - 45 * 60000;
+        const end = jerusalemSunset(holyDay) + 75 * 60000;
+        if (at < start || at >= end) continue;
+        let last = holyDay;
+        while (holyCivilDay(new Date(last.getTime() + DAY_MS))) {
+            last = new Date(last.getTime() + DAY_MS);
+        }
+        // Round upward, never release before the calculated boundary.
+        const release = Math.ceil((jerusalemSunset(last) + 75 * 60000) / 60000) * 60000;
+        return { shouldDelay: true, scheduledFor: new Date(release), reason: 'shabbat_or_holiday' };
+    }
+    return { shouldDelay: false, scheduledFor: null, reason: '' };
+}
+
+/** Existing consumers use these names: both now represent the global holy-day policy. */
+export function isShabbat(now = new Date()) { return resolveHolyDayDelay(now).shouldDelay; }
+export function getShabbatEndTime(now = new Date()) { return resolveHolyDayDelay(now).scheduledFor; }
+/** Re-evaluate a proposed send time, including future scheduled sends. */
+export function nextAllowedOutboundTime(requested, now = new Date()) {
+    const requestedTime = Date.parse(String(requested || ''));
+    const at = new Date(Math.max(now.getTime(), Number.isFinite(requestedTime) ? requestedTime : now.getTime()));
+    return resolveHolyDayDelay(at).scheduledFor || at;
+}
+/** Final provider boundary. No retry attempt has happened if this is thrown. */
+export function assertHolyDaySendAllowed(now = new Date()) {
+    const hold = resolveHolyDayDelay(now);
+    if (hold.shouldDelay) throw Object.assign(new Error('Outbound message deferred for Shabbat or Yom Tov'), {
+        outboundDeferredUntil: hold.scheduledFor.toISOString(), deliveryUncertain: false
+    });
 }
 
 /** האם כרגע בתוך שעות השקט (תומך במעבר חצות). */
@@ -134,19 +195,17 @@ export function getQuietHoursEndTime(endValue, now = new Date()) {
  * ליעד וירטואלי (user חסר) נשמרת ברירת המחדל השמרנית: שבת ושעות שקט חלות.
  */
 export function resolveNotificationDelay(user, options = {}, now = new Date()) {
-    const respectShabbat = user?.respect_shabbat !== false;
     const quietEnabled = user?.quiet_hours_enabled !== false;
     const checkQuietHours = options.checkQuietHours !== false;
 
-    if (respectShabbat && isShabbat(now)) {
-        return { shouldDelay: true, scheduledFor: getShabbatEndTime(now), reason: 'shabbat' };
-    }
+    const holyDay = resolveHolyDayDelay(now);
+    if (holyDay.shouldDelay) return holyDay;
 
     if (checkQuietHours && quietEnabled
         && isInQuietHours(user?.quiet_hours_start, user?.quiet_hours_end, now)) {
         return {
             shouldDelay: true,
-            scheduledFor: getQuietHoursEndTime(user?.quiet_hours_end, now),
+            scheduledFor: nextAllowedOutboundTime(getQuietHoursEndTime(user?.quiet_hours_end, now).toISOString(), now),
             reason: 'quiet_hours'
         };
     }

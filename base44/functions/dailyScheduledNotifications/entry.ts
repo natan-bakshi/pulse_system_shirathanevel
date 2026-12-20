@@ -42,17 +42,6 @@ function getIsraelDayOfWeek(timezone = 'Asia/Jerusalem') {
     return dayMap[day] ?? -1;
 }
 
-function isShabbat(timezone = 'Asia/Jerusalem') {
-    const now = new Date();
-    const formatter = new Intl.DateTimeFormat('en-US', { weekday: 'short', hour: 'numeric', hour12: false, timeZone: timezone });
-    const parts = formatter.formatToParts(now);
-    const day = parts.find(p => p.type === 'weekday')?.value;
-    const hour = parseInt(parts.find(p => p.type === 'hour')?.value || '0', 10);
-    if (day === 'Fri' && hour >= 16) return true;
-    if (day === 'Sat' && hour < 20) return true;
-    return false;
-}
-
 function buildEventContext(event, supplier, userOrParent, eventService) {
     // אם יש EventService עם שעת התייצבות ייעודית - משתמשים בה (רק עבור ספקים)
     let effectiveTime = event.event_time || '';
@@ -177,11 +166,7 @@ Deno.serve(async (req) => {
         
         console.log('[DailyNotifications] Starting daily notification processing...');
         
-        // Check Shabbat - if active, skip entirely
-        if (isShabbat()) {
-            console.log('[DailyNotifications] Shabbat active - skipping all notifications');
-            return Response.json({ success: true, skipped: true, reason: 'Shabbat' });
-        }
+        // Scan every day. Outbound delivery is durably deferred, never dropped.
 
         const results = {
             pending_processed: 0,

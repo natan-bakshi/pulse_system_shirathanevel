@@ -1,3 +1,4 @@
+import { assertHolyDaySendAllowed } from './quietHours.ts';
 // Common WhatsApp entry point. All business callers enqueue; only the outbox worker
 // may invoke sendWhatsAppTransport. No message-type-specific delay/retry here.
 import { sanitizeText, LIMITS } from './notificationValidation.ts';
@@ -70,6 +71,8 @@ async function routeWhatsApp(client, entry) {
   if(entry?.context?.sourceType==='event_update')
     throw new Error('Event update receipt requires durable signed Green queue');
   if(control.paused) throw new Error('WhatsApp is paused by the administrator');
+  // Even the legacy queue-off mode must never contact the provider on a holy day.
+  assertHolyDaySendAllowed();
   const provider=await resolveWhatsAppProvider(client);
   const receipt=await sendWhatsAppTransport({
     chat_id:entry.chatId,message_type:entry.messageType,
@@ -131,6 +134,7 @@ async function callGreenApi(method, body, pilotOnly=false) {
     try{origin=greenApiOrigin(Deno.env.get('GREEN_API_URL'));}
     catch{throw invalidInput('Invalid Green pilot endpoint configuration');}
   }
+  assertHolyDaySendAllowed();
   let response;
   try {
     response = await fetch(origin+'/waInstance'+instanceId+'/'+method+'/'+token, {
@@ -193,6 +197,7 @@ async function getGreenQuoteMessage(chatId,idMessage){
 // Queue-worker-only transport. Never call from business functions/endpoints.
 export async function sendWhatsAppTransport(job, provider, client,
  interactivePreview = null, expectedOfficeNumber = '') {
+  assertHolyDaySendAllowed();
   const chatId = validatedChatId(job.chat_id);
   if (provider !== 'green' && provider !== 'wasender') throw new Error('Unsupported WhatsApp provider');
   let fileUrl = '';

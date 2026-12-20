@@ -15,7 +15,7 @@ import { sendWhatsAppText } from '../../shared/whatsappSend.ts';
  * - Same content (title/body/whatsapp_body)
  * - Same channels (push / whatsapp)
  *
- * Bypasses: timing/scheduled checks, Shabbat block (admin manually pressed send).
+ * Bypasses timing/scheduled checks only; global Shabbat/Yom Tov delivery policy still applies.
  * Honors: quiet hours (queues WhatsApp), template conditions, allowed channels.
  *
  * NOTE: Local imports between functions are not supported in Base44, so the

@@ -1,3 +1,4 @@
+import { nextAllowedOutboundTime } from './quietHours.ts';
 // Durable centralized WhatsApp outbox. Producers never call WhatsApp providers directly.
 import { resolveWhatsAppProvider } from './whatsappProviderConfig.ts';
 import {isWhatsAppEnqueueConfirmed} from './whatsappReceipt.ts';
@@ -191,8 +192,7 @@ export async function enqueueWhatsApp(client: any, data: {
     requested_provider: requestedProvider,
     ...(verifiedFeedback?{sender_account_id:context.feedbackSenderAccountId}:{}),
     expires_at:String(context.expiresAt || ''),
-    status: 'queued', available_at: context.availableAt && Number.isFinite(Date.parse(context.availableAt))
-      ? new Date(context.availableAt).toISOString() : new Date().toISOString(), attempt_count: 0, max_attempts: 3
+    status: 'queued', available_at: nextAllowedOutboundTime(context.availableAt).toISOString(), attempt_count: 0, max_attempts: 3
   }));
     // The WhatsAppOutbox CREATE workflow wakes a worker. Watchdog covers interruptions.
     return {success:true,queued:true,status:'queued',jobId:record.id,messageId:''};

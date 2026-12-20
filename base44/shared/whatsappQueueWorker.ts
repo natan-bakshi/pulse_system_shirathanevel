@@ -1,3 +1,4 @@
+import { resolveHolyDayDelay } from './quietHours.ts';
 // One server-side dispatcher for every WhatsApp source. Shared durable queue control
 // serializes simultaneous workflows, prevents duplicates and rate limits across providers.
 import { readWhatsAppQueueControl } from './whatsappOutbox.ts';
@@ -392,6 +393,15 @@ export async function drainWhatsAppOutbox(client:any,opts:any={}) {
         break;
       }
       const currentJob=options.job;
+      const holyDay=resolveHolyDayDelay();
+      if(holyDay.shouldDelay){
+        await queueStage('holy_day_defer',()=>db.WhatsAppOutbox.updateMany(
+          {id:currentJob.id,status:currentJob.status},{$set:{
+            available_at:holyDay.scheduledFor.toISOString(),last_status_at:new Date().toISOString()
+          }}));
+        processed++;
+        continue;
+      }
       try {
         if(!(await isStillRelevant(client,currentJob))) {
           const expired=!!currentJob.expires_at && Number.isFinite(Date.parse(currentJob.expires_at))
@@ -701,6 +711,16 @@ export async function drainWhatsAppOutbox(client:any,opts:any={}) {
           });
       }catch(error){transportError=error;}
       const transportFinishedAt=new Date().toISOString();
+      if(transportError?.outboundDeferredUntil){
+        // Crossed the boundary while preparing the message. No provider call
+        // occurred; restore the pre-claim attempt counter and original state.
+        const restored=await db.WhatsAppOutbox.updateMany({id:job.id,status:'sending',lease_token:token},{$set:{
+          status:job.status,attempt_count:job.attempt_count||0,send_started_at:job.send_started_at||'',
+          available_at:transportError.outboundDeferredUntil,last_status_at:transportFinishedAt
+        }});
+        if(restored?.updated!==1){lastError='Could not persist holy-day deferral';break;}
+        continue;
+      }
       const outcome=transportError
         ? classifyWhatsAppError(transportError,attempt,Number(job.max_attempts||3))
         : {status:'accepted',code:0,retryAt:'',reason:''};
