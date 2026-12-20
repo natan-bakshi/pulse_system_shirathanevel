@@ -1,5 +1,6 @@
 import { reminderTime } from './agreementReminderTime.ts';
 import {customerMessageDefaults} from './customerMessageTone.ts';
+import {exceptionalChargesEnabled} from './closingClauses.ts';
 // Pure, shared business rules. Never performs a charge.
 export const closingDefaults = {
  closing_regular_multiplier:"1", closing_exceptional_multiplier:"2",
@@ -77,6 +78,7 @@ export function formatMessage(template,values) {
  return String(template).replace(/\{\{([a-z_]+)\}\}/g,(_,k)=>String(values[k]??""));
 }
 export function assertChargePermission({snapshot,accepted,kind,amount,paid,exceptionalPaid=0,milestone,now=new Date().toISOString().slice(0,10)}) {
+ if(kind==="exceptional"&&!exceptionalChargesEnabled(snapshot))throw new Error("אין הרשאה חתומה מתאימה לשימוש בכרטיס");
  if(!accepted?.token||!accepted?.[kind==="exceptional"?"exceptional":"regular"])throw new Error("אין הרשאה חתומה מתאימה לשימוש בכרטיס");
  if(!Number.isFinite(amount)||amount<=0)throw new Error("סכום לא תקין");
  if(kind==="exceptional") {

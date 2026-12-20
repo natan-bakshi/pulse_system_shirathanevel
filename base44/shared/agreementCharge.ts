@@ -2,6 +2,7 @@ import { readAll } from "./eventReadiness.ts";
 import { CardError } from "./storedCards.ts";
 import { assertChargePermission, roundMoney, effectiveMilestones } from "./agreementRules.ts";
 import { lockAgreement, deliver, audit } from "./agreementLifecycle.ts";
+import { exceptionalChargesEnabled } from "./closingClauses.ts";
 
 export async function chargeContext(client,event,customer,owner=null) {
  if(!event?.closing_agreement_id)throw new CardError("יש להשלים הסכם חתום בנוהל סגירת האירוע לפני גבייה מהכרטיס",409);
@@ -9,7 +10,7 @@ export async function chargeContext(client,event,customer,owner=null) {
  if(!a?.active||!a.signed_at||a.customer_id!==customer.id||event.billing_customer_id!==customer.id)throw new CardError("אין הסכם חתום פעיל המשויך ללקוח ולאירוע",409);
  if(a.busy_operation&&a.busy_operation!==owner)throw new CardError("פעולה בהסכם בטיפול; יש לרענן",409);
  const milestones=effectiveMilestones(a,await readAll(client.entities.PaymentMilestone,{agreement_id:a.id}));
- const notices=await readAll(client.entities.AgreementChargeNotice,{agreement_id:a.id});
+ const notices=exceptionalChargesEnabled(a.snapshot)?await readAll(client.entities.AgreementChargeNotice,{agreement_id:a.id}):[];
  return {a,milestones,notices};
 }
 export async function authorizeCharge(client,event,customer,body,f,operationId=null) {
@@ -37,7 +38,7 @@ export async function authorizeCharge(client,event,customer,body,f,operationId=n
 }
 export async function createChargeNotice(client,event,customer,body,user) {
  const {a}=await chargeContext(client,event,customer);
- if(body.agreementHash!==a.content_hash||!a.signature?.accepted?.exceptional)throw new CardError("אין אישור תואם להסכם",409);
+ if(!exceptionalChargesEnabled(a.snapshot)||body.agreementHash!==a.content_hash||!a.signature?.accepted?.exceptional)throw new CardError("אין אישור תואם להסכם",409);
  const amount=roundMoney(body.amount),reason=String(body.description||"").trim().slice(0,300);
  if(!Number.isFinite(amount)||amount<=0||amount>a.snapshot.exceptional_cap||!reason)throw new CardError("נדרש סכום בגבול התקרה וסיבה");
  return lockAgreement(client,a,"charge_notice",async current=>{

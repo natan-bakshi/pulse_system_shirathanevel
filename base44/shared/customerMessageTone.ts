@@ -1,3 +1,5 @@
+import {mentionsExceptionalCharges} from "./closingClauses.ts";
+
 /**
  * Customer communication tone, separate from immutable signed consent clauses.
  * Only friendly operational templates live here. Never authorizes charges,
@@ -52,6 +54,12 @@ export function customerMessageTemplate(kind:keyof typeof customerMessageDefault
  if(lang==='en'&&/[\u0590-\u05ff]/.test(withoutPlaceholders))
   return customerMessageDefaults[kind].en;
  return value; // Preserve deliberate customized copy.
+}
+// Only explicit opt-out changes template selection. Legacy and unrelated messages keep their wording.
+export function closingMessageTemplate(kind:keyof typeof customerMessageDefaults,language:unknown,configured:unknown='',snapshot:any=null):string{
+ const selected=customerMessageTemplate(kind,language,configured);
+ return snapshot?.exceptional_enabled===false&&mentionsExceptionalCharges(selected)
+  ?customerMessageTemplate(kind,language,''):selected;
 }
 export function formatCustomerMessage(template:unknown,values:Record<string,unknown>={}):string{
  return String(template||'').replace(/\{\{([a-z_]+)\}\}/g,

@@ -1,4 +1,4 @@
-import {customerMessageDefaults,customerMessageTemplate,formatCustomerMessage} from './customerMessageTone.ts';
+import {customerMessageDefaults,closingMessageTemplate,formatCustomerMessage} from './customerMessageTone.ts';
 
 // Text frozen into each new agreement. English is enabled only when its legal terms are configured.
 export const closingCopy = {
@@ -22,10 +22,10 @@ export const closingCopy = {
   }
 };
 export const agreementLanguage = value => value === 'en' ? 'en' : 'he';
-export function renderClosingMessage(config, kind, language, values) {
+export function renderClosingMessage(config, kind, language, values, snapshot=null) {
   const lang = agreementLanguage(language);
   const configured=config?.[`closing_${kind}_template${lang === 'en' ? '_en' : ''}`];
-  return formatCustomerMessage(customerMessageTemplate(kind,lang,configured),values);
+  return formatCustomerMessage(closingMessageTemplate(kind,lang,configured,snapshot),values);
 }
 export function localizedAgreement(snapshot, language) {
   const lang = agreementLanguage(language);
