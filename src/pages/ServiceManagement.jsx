@@ -7,20 +7,17 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Plus, Search, Edit, Trash2, Star, Settings, Loader2, Download, Package as PackageIcon, X, GripVertical, HelpCircle } from "lucide-react";
+import { Plus, Search, Edit, Trash2, Star, Settings, Loader2, Download, Package as PackageIcon, X, GripVertical } from "lucide-react";
 import ConceptDefaultsManager from "../components/services/ConceptDefaultsManager";
 import CatalogEnglishFields from '@/components/services/CatalogEnglishFields';
 import {persistCatalogEnglish} from '@/lib/catalogEnglish';
-import CategorySelector from "@/components/common/CategorySelector";
+import ServiceFormDialog from '@/components/services/ServiceFormDialog';
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import ExportDialog from "../components/export/ExportDialog";
-import ReactQuill from 'react-quill';
-import 'react-quill/dist/quill.snow.css';
 import { DragDropContext, Droppable, Draggable } from "@hello-pangea/dnd";
 
 import {useLanguage} from '@/i18n/LanguageProvider';
@@ -32,6 +29,7 @@ export default function ServiceManagement() {
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [creatingServiceForPackage,setCreatingServiceForPackage]=useState(false);
   const [isPackageDialogOpen, setIsPackageDialogOpen] = useState(false);
   const [isConceptsOpen, setIsConceptsOpen] = useState(false);
   const [showExportDialog, setShowExportDialog] = useState(false);
@@ -66,16 +64,6 @@ export default function ServiceManagement() {
     setEnglishTouched(old=>old.includes(key)?old:[...old,key]);
   },[]);
   
-  const [formData, setFormData] = useState({
-    service_name: "",
-    service_description: "",
-    base_price: "",
-    category: "",
-    default_includes_vat: false,
-    default_min_suppliers: 0,
-    admin_notes: "",
-  });
-
   const [packageFormData, setPackageFormData] = useState({
     package_name: "",
     package_description: "",
@@ -172,73 +160,21 @@ export default function ServiceManagement() {
   }, [services, queryClient, debouncedSearchTerm]);
 
 
-  const handleEdit = useCallback((service) => {
-    loadEnglish('Service',service.id);
+  const handleEdit = useCallback(service => {
+    setCreatingServiceForPackage(false);
     setEditingService(service);
-    setFormData({
-      service_name: service.service_name,
-      service_description: service.service_description,
-      base_price: service.base_price,
-      category: service.category,
-      default_includes_vat: service.default_includes_vat || false,
-      default_min_suppliers: service.default_min_suppliers || 0,
-      admin_notes: service.admin_notes || "",
-    });
     setIsDialogOpen(true);
-  }, [loadEnglish]);
-
+  }, []);
   const handleNew = useCallback(() => {
-    loadEnglish('Service',null);
+    setCreatingServiceForPackage(false);
     setEditingService(null);
-    setFormData({
-      service_name: "",
-      service_description: "",
-      base_price: "",
-      category: "",
-      default_includes_vat: false,
-      default_min_suppliers: 0,
-      admin_notes: "",
-    });
     setIsDialogOpen(true);
-  }, [loadEnglish]);
-
-  const handleSave = useCallback(async () => {
-    if (isSaving) return;
-    setIsSaving(true);
-    try {
-      const dataToSave = { ...formData, base_price: parseFloat(formData.base_price) || 0 };
-      let savedId=editingService?.id;
-      if (editingService) {
-        await base44.entities.Service.update(editingService.id, dataToSave);
-        if (dataToSave.default_min_suppliers !== editingService.default_min_suppliers) {
-          await refreshEventStatus(undefined, { serviceId: editingService.id });
-        }
-      } else {
-        const maxOrderIndex = services.reduce((max, s) => Math.max(max, s.default_order_index || 0), -1);
-        dataToSave.default_order_index = maxOrderIndex + 1;
-        const created=await base44.entities.Service.create(dataToSave);
-        savedId=created.id;
-        // If the English write fails, a retry updates this service rather
-        // than creating an unintended second service.
-        setEditingService({...dataToSave,id:savedId});
-      }
-      if(englishTouched.length){
-        if(englishLoading)throw Error('English fields are still loading');
-        await persistCatalogEnglish(base44,{entity:'Service',id:savedId,
-          source:dataToSave,values:englishValues,changed:englishTouched,
-          loadedRecord:englishRecord});
-      }
-      setIsDialogOpen(false);
-      
-      queryClient.invalidateQueries({ queryKey: ['services'] });
-    } catch (error) {
-      console.error("Failed to save service:", error);
-      setEnglishError(t('נדרש לבדוק את שמירת הגרסה האנגלית: ')+(error.message||''));
-    } finally {
-      setIsSaving(false);
-    }
-  }, [isSaving, formData, editingService, queryClient, services,
-      englishTouched,englishValues,englishRecord,englishLoading,englishError,t]);
+  }, []);
+  const handleNewServiceForPackage = () => {
+    setCreatingServiceForPackage(true);
+    setEditingService(null);
+    setIsDialogOpen(true);
+  };
 
   const handleDelete = useCallback(async (serviceId) => {
     if (window.confirm(t("האם אתה בטוח שברצונך למחוק שירות זה?"))) {
@@ -378,10 +314,6 @@ export default function ServiceManagement() {
     );
   }, [packages, debouncedSearchTerm]);
 
-  const serviceCategoryOptions = useMemo(() => {
-    return services.map(service => service.category).filter(Boolean);
-  }, [services]);
-  
   const exportColumns = useMemo(() => [
     { key: 'service_name', title: t("שם השירות") },
     { key: 'service_description', title: t("תיאור") },
@@ -605,114 +537,8 @@ export default function ServiceManagement() {
         </TabsContent>
       </Tabs>
 
-      {/* Service Dialog */}
-      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>{t(editingService ? "עריכת שירות" : "שירות חדש")}</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div>
-              <Label>{t("שם השירות")}</Label>
-              <Input 
-                placeholder={t("שם השירות")} 
-                value={formData.service_name} 
-                onChange={e => setFormData({ ...formData, service_name: e.target.value })} 
-              />
-            </div>
-            <div>
-              <Label>{t("תיאור השירות")}</Label>
-              <ReactQuill
-                value={formData.service_description}
-                onChange={(value) => setFormData({ ...formData, service_description: value })}
-                modules={{
-                  toolbar: [
-                    ['bold', 'italic', 'underline'],
-                    [{ 'list': 'ordered'}, { 'list': 'bullet' }],
-                    ['clean']
-                  ],
-                  clipboard: { matchVisual: false },
-                }}
-                formats={['bold', 'italic', 'underline', 'list', 'bullet', 'header', 'align', 'link']}
-                placeholder={t("תיאור מפורט של השירות")}
-              />
-            </div>
-            <CatalogEnglishFields loading={englishLoading}
-              fields={[["service_name","English service name"],["service_description","English description"]]}
-              source={formData} existing={englishRecord?.fields}
-              values={englishValues} touched={englishTouched} onChange={changeEnglish}/>
-            {englishError&&<p role="alert" className="text-sm text-red-700">{englishError}</p>}
-            <div>
-              <Label>{t("מחיר בסיס")}</Label>
-              <Input 
-                type="number" 
-                placeholder={t("מחיר בסיס")} 
-                value={formData.base_price} 
-                onChange={e => setFormData({ ...formData, base_price: e.target.value })} 
-              />
-            </div>
-            <CategorySelector
-              label={uiTranslate("קטגוריה")}
-              options={serviceCategoryOptions}
-              selectedCategories={formData.category ? [formData.category] : []}
-              onChange={(categories) => setFormData({ ...formData, category: categories[0] || "" })}
-            />
-            
-            <div>
-              <div className="flex items-center gap-1 mb-1">
-                <Label>{t("מספר ספקים מינימלי (ברירת מחדל)")}</Label>
-                <TooltipProvider>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <HelpCircle className="h-3 w-3 text-gray-400 cursor-help" />
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      <p>{t("מספר הספקים המינימלי שצריך לשבץ לשירות זה כדי שהאירוע ייחשב \"תפור\" (ברירת מחדל)")}</p>
-                    </TooltipContent>
-                  </Tooltip>
-                </TooltipProvider>
-              </div>
-              <Select
-                value={String(formData.default_min_suppliers)}
-                onValueChange={(value) => setFormData({ ...formData, default_min_suppliers: parseInt(value) })}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="0" />
-                </SelectTrigger>
-                <SelectContent>
-                  {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(num => (
-                    <SelectItem key={num} value={String(num)}>{num}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="flex items-center space-x-2 space-x-reverse">
-              <Switch
-                id="default_includes_vat"
-                checked={formData.default_includes_vat}
-                onCheckedChange={(checked) => setFormData({ ...formData, default_includes_vat: checked })}
-              />
-              <Label htmlFor="default_includes_vat">{t("ברירת מחדל: המחיר כולל מע\"מ")}</Label>
-            </div>
-            <div>
-              <Label>{t("הערות מנהל (פנימי)")}</Label>
-              <Textarea 
-                placeholder={t("הערות פנימיות למנהל (לא יוצג ללקוחות)")} 
-                value={formData.admin_notes} 
-                onChange={e => setFormData({ ...formData, admin_notes: e.target.value })} 
-                rows={2}
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsDialogOpen(false)}>{t("ביטול")}</Button>
-            <Button onClick={handleSave} disabled={isSaving}>
-              {isSaving ? <Loader2 className="animate-spin h-4 w-4 ml-2" /> : uiTranslate("שמור")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {!creatingServiceForPackage&&<ServiceFormDialog open={isDialogOpen} onOpenChange={setIsDialogOpen}
+        editingService={editingService} services={services}/>}
 
       {/* Package Dialog */}
       <Dialog open={isPackageDialogOpen} onOpenChange={setIsPackageDialogOpen}>
@@ -785,7 +611,10 @@ export default function ServiceManagement() {
                   )}
               </div>
 
-              <Label className="mb-2 block">{t("הוסף שירותים")}</Label>
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <Label>{t("הוסף שירותים")}</Label>
+                <Button type="button" variant="outline" size="sm" onClick={handleNewServiceForPackage}><Plus className="h-4 w-4 ml-1"/>{t("צור שירות חדש")}</Button>
+              </div>
               <div className="relative mb-2">
                 <Search className="absolute right-3 top-2.5 h-4 w-4 text-gray-400" />
                 <Input
@@ -824,6 +653,9 @@ export default function ServiceManagement() {
               {isSaving ? <Loader2 className="animate-spin h-4 w-4 ml-2" /> : uiTranslate("שמור")}
             </Button>
           </DialogFooter>
+          {creatingServiceForPackage&&<ServiceFormDialog open={isDialogOpen} services={services}
+            onOpenChange={open=>{setIsDialogOpen(open);if(!open)setCreatingServiceForPackage(false);}}
+            onSaved={record=>{setPackageFormData(prev=>({...prev,service_ids:[...new Set([...prev.service_ids,record.id])]}));setPackageServiceSearchTerm('');}}/>}
         </DialogContent>
       </Dialog>
       
