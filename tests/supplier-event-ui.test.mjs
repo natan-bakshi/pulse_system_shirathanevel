@@ -40,6 +40,12 @@ test('each event entry point uses the same full form and retains its own assignm
  assert.match(read('src/components/events/EventForm.jsx'),/onSupplierCreated=\{supplier => setAllSuppliers/);
  const contact=read('src/components/suppliers/SupplierContactCard.jsx');
  assert.doesNotMatch(contact,/base44|\.create\(|\.update\(|fetch\(/);
+ assert.match(contact,/<SupplierFormDialog open=\{editing\}[^>]*editingSupplier=\{supplier\}/);
+ assert.match(board,/<SupplierContactCard[^>]*suppliers=\{suppliers\}/);
+ assert.match(details,/<SupplierContactCard[^>]*suppliers=\{allSuppliers\}/);
+ assert.match(editor,/<SupplierContactCard[^>]*onSaved=\{onSupplierUpdated\}/);
+ assert.match(read('src/components/events/EventForm.jsx'),/onSupplierUpdated=\{supplier => setAllSuppliers\(prev => prev.map/);
+
 });
 
 test('real React supplier form in a nested modal: category details, selection, full save and contact actions',async()=>{
@@ -48,12 +54,14 @@ test('real React supplier form in a nested modal: category details, selection, f
  const app=process.cwd();
  const file=path.join(app,'node_modules','.cache','pulse-tests','supplier-event-ui.cjs');
  fs.mkdirSync(path.dirname(file),{recursive:true});
+ const updateCalls=[],localUpdates=[];
+ let catalogReads=0;
  const fakeApi={entities:{
-  Service:{list:async(_sort,limit,skip)=>skip===0?[
+  Service:{list:async(_sort,limit,skip)=>{catalogReads++;return skip===0?[
    {id:'s1',category:'Audio',service_name:'Sound'},{id:'s2',category:'Audio',service_name:'Lighting'},{id:'s3',category:'Travel',service_name:'Van'}
-  ]:[]},
-  AppSettings:{filter:async()=>[{setting_key:'events_board_categories',setting_value:'["Audio"]'}]},
-  Supplier:{create:async payload=>{calls.push(payload);await new Promise(r=>setTimeout(r,25));return {id:'fake-new',...payload};},update:async()=>{throw Error('Unexpected edit');}}
+  ]:[];}},
+  AppSettings:{filter:async()=>{catalogReads++;return [{setting_key:'events_board_categories',setting_value:'["Audio"]'}];}},
+  Supplier:{create:async payload=>{calls.push(payload);await new Promise(r=>setTimeout(r,25));return {id:'fake-new',...payload};},update:async(id,payload)=>{updateCalls.push({id,payload});await new Promise(r=>setTimeout(r,25));return {id,...payload};}}
  }};
  const calls=[];
  globalThis.__supplierFakeApi=fakeApi;
@@ -76,18 +84,27 @@ test('real React supplier form in a nested modal: category details, selection, f
  globalThis.IS_REACT_ACT_ENVIRONMENT=true;
  if(!globalThis.PointerEvent)globalThis.PointerEvent=dom.window.MouseEvent;
  for(const [name,fn] of Object.entries({scrollIntoView(){},hasPointerCapture(){return false;},setPointerCapture(){},releasePointerCapture(){}}))if(!HTMLElement.prototype[name])HTMLElement.prototype[name]=fn;
- const React=require('react'),{createRoot}=require('react-dom/client'),{QueryClient,QueryClientProvider}=require('@tanstack/react-query');
+ const React=require('react'),{createRoot}=require('react-dom/client'),{QueryClient,QueryClientProvider,useQuery}=require('@tanstack/react-query');
  const {Form,Contact,Dialog,DialogContent,DialogTitle,LanguageProvider}=require(file),h=React.createElement;
  const qc=new QueryClient({defaultOptions:{queries:{retry:false,gcTime:0}}});
  const root=createRoot(document.getElementById('root'));
  const saved=[];
  function Harness(){
+  return h(QueryClientProvider,{client:qc},h(LanguageProvider,null,h(EventEditor)));
+ }
+ function EventEditor(){
   const [open,setOpen]=React.useState(true);
   const [contact,setContact]=React.useState(null);
-  return h(QueryClientProvider,{client:qc},h(LanguageProvider,null,h(Dialog,{open:true,onOpenChange:()=>{}},h(DialogContent,{'aria-describedby':undefined},
+  const [localMode,setLocalMode]=React.useState(false);
+  const [localSuppliers,setLocalSuppliers]=React.useState([]);
+  const {data:cachedSuppliers=[]}=useQuery({queryKey:['suppliers'],enabled:false,initialData:[]});
+  const suppliers=localMode?localSuppliers:cachedSuppliers;
+  return h(Dialog,{open:true,onOpenChange:()=>{}},h(DialogContent,{'aria-describedby':undefined},
    h(DialogTitle,null,'Event editor'),
+   h('button',{onClick:()=>{setLocalMode(true);setLocalSuppliers(cachedSuppliers);setContact(cachedSuppliers[0]);}},'Open local supplier'),
    h(Form,{open,onOpenChange:setOpen,suppliers:[],lockDismiss:true,onSaved:record=>{saved.push(record);setContact(record);}}),
-   h(Contact,{supplier:contact,onClose:()=>setContact(null)})))));
+   h(Contact,{supplier:contact,suppliers,onClose:()=>setContact(null),
+    onSaved:localMode?record=>{localUpdates.push(record);setLocalSuppliers(prev=>prev.map(row=>row.id===record.id?{...row,...record}:row));}:undefined})));
  }
  const pause=ms=>new Promise(r=>setTimeout(r,ms));
  const button=(text)=>[...document.querySelectorAll('button')].find(el=>el.textContent.trim()===text);
@@ -134,6 +151,65 @@ test('real React supplier form in a nested modal: category details, selection, f
   assert.equal(document.querySelector('a[href="https://wa.me/972501234567"]')?.getAttribute('target'),'_blank');
   assert.ok(document.querySelector('a[href="mailto:test@example.invalid"]'));
   assert.equal(document.querySelectorAll('[role=dialog]').length,2,'contact card opens without closing event editor');
+  const readsBeforeEdit=catalogReads;
+  assert.equal(updateCalls.length,0,'viewing a supplier is read-only');
+  await click(button('עריכה'));
+  await React.act(async()=>{await pause(40);});
+  assert.equal(document.querySelectorAll('[role=dialog]').length,3,'edit form is nested in the contact card');
+  assert.ok(button('שמור'));
+  assert.equal(document.getElementById('s_name').value,'Synthetic Supplier');
+  assert.equal(document.getElementById('s_phone').value,'0501234567');
+  assert.equal(document.getElementById('s_emails').value,'test@example.invalid');
+  assert.ok(document.querySelector('button[aria-label="הסר קטגוריה Audio"]'));
+  assert.ok(catalogReads>=readsBeforeEdit);
+  await input('s_phone','0509999999');
+  await click(button('ביטול'));
+  assert.equal(updateCalls.length,0,'cancel does not save');
+  assert.equal(document.querySelectorAll('[role=dialog]').length,2);
+  assert.ok(document.querySelector('a[href="tel:0501234567"]'));
+  await click(button('עריכה'));
+  assert.equal(document.getElementById('s_phone').value,'0501234567','cancelled draft is discarded');
+  await input('s_name','Updated Supplier');
+  await input('s_phone','0505555555');
+  await input('s_emails','changed@example.invalid, second@example.invalid');
+  const editSave=button('שמור');
+  await React.act(async()=>{editSave.click();editSave.click();await pause(100);});
+  assert.equal(updateCalls.length,1,'edit double click updates the same record only once');
+  assert.equal(updateCalls[0].id,'fake-new');
+  assert.equal(updateCalls[0].payload.supplier_name,'Updated Supplier');
+  assert.equal(updateCalls[0].payload.whatsapp_enabled,false);
+  assert.deepEqual(updateCalls[0].payload.contact_emails,['changed@example.invalid','second@example.invalid']);
+  assert.deepEqual(updateCalls[0].payload.categories,['Audio']);
+  assert.equal(document.querySelectorAll('[role=dialog]').length,2);
+  assert.ok(document.querySelector('a[href="tel:0505555555"]'));
+  assert.ok(document.querySelector('a[href="https://wa.me/972505555555"]'));
+  assert.ok(document.querySelector('a[href="mailto:changed@example.invalid"]'));
+  assert.ok(document.querySelector('a[href="mailto:second@example.invalid"]'));
+  assert.ok(!document.querySelector('a[href="tel:0501234567"]'));
+  assert.match(document.body.textContent,/Updated Supplier/);
+  assert.equal(qc.getQueryData(['suppliers'])[0].phone,'0505555555');
+  assert.equal(saved.length,1,'editing never repeats assignment/creation');
+  assert.equal(calls.length,1);
+  await click(button('סגור'));
+  assert.equal(document.querySelectorAll('[role=dialog]').length,1);
+  const readsBeforeCard=catalogReads;
+  await click(button('Open local supplier'));
+  assert.equal(catalogReads,readsBeforeCard,'contact view performs no category reads');
+  await click(button('עריכה'));
+  await input('s_phone','');
+  await input('s_emails','second@example.invalid');
+  await click(button('שמור'));
+  await React.act(async()=>{await pause(100);});
+  assert.equal(updateCalls.length,2);
+  assert.equal(localUpdates.length,1,'local event editor receives the updated record separately');
+  assert.equal(localUpdates[0].id,'fake-new');
+  assert.equal(localUpdates[0].phone,'');
+  assert.equal(document.querySelectorAll('[role=dialog]').length,2);
+  assert.equal(document.querySelector('a[href^="tel:"]'),null);
+  assert.equal(document.querySelector('a[href^="https://wa.me/"]'),null);
+  assert.equal(document.querySelector('a[href="mailto:changed@example.invalid"]'),null);
+  assert.ok(document.querySelector('a[href="mailto:second@example.invalid"]'));
+  assert.equal(saved.length,1);
   await click(button('סגור'));
   assert.equal(document.querySelectorAll('[role=dialog]').length,1);
  }finally{
