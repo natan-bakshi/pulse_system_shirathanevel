@@ -178,7 +178,7 @@ export async function createNotificationCore(base44, payload, options = {}) {
             check_quiet_hours: input.check_quiet_hours !== false
         };
         if (wantsDelayedWhatsApp) {
-            pendingData.whatsapp_message = input.message;
+            pendingData.whatsapp_message = `*${input.title}*\n\n${input.message}`;
             pendingData.phone = whatsappTargetPhone;
         }
 
@@ -191,6 +191,9 @@ export async function createNotificationCore(base44, payload, options = {}) {
             scheduled_for: scheduledFor.toISOString(),
             template_type: input.template_type || 'CUSTOM',
             in_app_notification_id: notificationRecordId || '',
+            related_event_id: input.related_event_id || '',
+            related_event_service_id: input.related_event_service_id || '',
+            related_supplier_id: input.related_supplier_id || '',
             is_sent: false,
             data: JSON.stringify(pendingData)
         });

@@ -63,6 +63,7 @@ function harness({channel=['whatsapp'],users=[
      if(path.startsWith('npm:@base44/sdk'))return {createClientFromRequest:()=>client};
      if(path.endsWith('eventFields.js'))return {getClientContacts:()=>[]};
      if(path.endsWith('eventContacts.ts'))return {formatEventContacts:()=>''};
+     if(path.endsWith('outboundDelivery.ts'))return {drainDeferredOutbound:async()=>({processed:0}),sendOneSignalOrDefer:async()=>{throw Error('unexpected push transport')}};
      if(path.endsWith('whatsappSend.ts'))return {sendWhatsAppText:async(phone,message,_client,context)=>{
        assert.ok(context.idempotencyKey,'Every synthetic digest must be idempotent');
        if(phone===failedPhone && failOnce){failOnce=false;throw Error('Synthetic enqueue failure');}

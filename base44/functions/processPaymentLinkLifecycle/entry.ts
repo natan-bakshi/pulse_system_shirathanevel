@@ -72,7 +72,8 @@ export default async function(req) {
           businessName,
           // Retry of this scheduled task never creates a second WhatsApp for
           // the SAME payment request / expiration. A renewed link gets a new key.
-          idempotencyKey:'payment-link-reminder:'+payment.id+':'+String(payment.link_expires_at||'')
+          idempotencyKey:'payment-link-reminder:'+payment.id+':'+String(payment.link_expires_at||''),
+          expiresAt:payment.link_expires_at
         });
         await base44.asServiceRole.entities.Payment.update(payment.id, { link_reminder_sent: true });
         result.reminded += 1;

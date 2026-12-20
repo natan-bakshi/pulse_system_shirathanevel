@@ -33,7 +33,6 @@ export default function UserNotificationPreferences({ user, onClose }) {
   const [quietStart, setQuietStart] = useState('22:00');
   const [quietEnd, setQuietEnd] = useState('08:00');
   const [quietEnabled, setQuietEnabled] = useState(true);
-  const [respectShabbat, setRespectShabbat] = useState(true);
   const [hasChanges, setHasChanges] = useState(false);
 
   // Fetch notification templates
@@ -50,7 +49,6 @@ export default function UserNotificationPreferences({ user, onClose }) {
       setQuietStart(user.quiet_hours_start || '22:00');
       setQuietEnd(user.quiet_hours_end || '08:00');
       setQuietEnabled(user.quiet_hours_enabled !== false);
-      setRespectShabbat(user.respect_shabbat !== false);
     }
   }, [user]);
 
@@ -77,8 +75,7 @@ export default function UserNotificationPreferences({ user, onClose }) {
         notification_preferences: preferences,
         quiet_hours_start: quietStart,
         quiet_hours_end: quietEnd,
-        quiet_hours_enabled: quietEnabled,
-        respect_shabbat: respectShabbat
+        quiet_hours_enabled: quietEnabled
       });
     },
     onSuccess: () => {
@@ -106,7 +103,6 @@ export default function UserNotificationPreferences({ user, onClose }) {
     if (field === 'quiet_hours_start') setQuietStart(value);
     else if (field === 'quiet_hours_end') setQuietEnd(value);
     else if (field === 'quiet_hours_enabled') setQuietEnabled(value);
-    else if (field === 'respect_shabbat') setRespectShabbat(value);
     setHasChanges(true);
   };
 
@@ -150,7 +146,6 @@ export default function UserNotificationPreferences({ user, onClose }) {
           quietStart={quietStart}
           quietEnd={quietEnd}
           quietEnabled={quietEnabled}
-          respectShabbat={respectShabbat}
           onChange={handleQuietSettingChange}
         />
 

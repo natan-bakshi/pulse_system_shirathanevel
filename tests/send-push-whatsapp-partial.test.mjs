@@ -33,6 +33,7 @@ function makeHandler({receipt={success:true,queued:true,status:'queued',jobId:'j
            failureCount:responses.filter(x=>!x.success).length,responses};
        }})
      };
+     if(name.endsWith('outboundDelivery.ts'))return {deferOutboundIfRestricted:async()=>null};
      if(name.endsWith('whatsappSend.ts'))return {sendWhatsAppText:async()=>{
        sentWA.push('outbox-enqueue');return receipt;
      }};

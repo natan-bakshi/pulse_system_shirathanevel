@@ -17,12 +17,12 @@ export function renderClientMessage(config, kind: "receipt" | "reminder", langua
 }
 
 // שולח בוואטסאפ, ואם אין טלפון או שהשליחה נכשלה - נסיגה לאימייל.
-export async function sendClientMessage(base44, { phone, email, subject, body, businessName, idempotencyKey='' }) {
+export async function sendClientMessage(base44, { phone, email, subject, body, businessName, idempotencyKey='', expiresAt='' }) {
   const channels: string[] = [];
   if (phone) {
     try {
       const receipt=await sendWhatsAppText(phone, body, base44, {
-        sourceType:'client_billing',sourceId:idempotencyKey,idempotencyKey
+        sourceType:'client_billing',sourceId:idempotencyKey,idempotencyKey,expiresAt
       });
       const state=whatsappEnqueueReceiptState(receipt);
       // An old deduplicated job can be UNKNOWN/FAILED rather than queued.
@@ -50,7 +50,7 @@ export async function sendClientMessage(base44, { phone, email, subject, body, b
     }
   }
   if (!channels.length && email) {
-    await sendEmailOrDefer(base44, { to: email, subject, body: body.replaceAll("\n", "<br>"), from_name: businessName });
+    await sendEmailOrDefer(base44, { to: email, subject, body: body.replaceAll("\n", "<br>"), from_name: businessName }, {expiresAt});
     channels.push("email");
   }
   if(!channels.length)throw new Error('Neither WhatsApp nor email accepted the billing notification');

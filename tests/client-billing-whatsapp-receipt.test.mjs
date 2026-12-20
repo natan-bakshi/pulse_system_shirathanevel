@@ -33,7 +33,8 @@ function loadBilling(receipt,{emailFailure=false,transportFailure=null}={}){
  vm.runInNewContext(code,{module,exports:module.exports,
    console:{warn:()=>{}},
    require:name=>{
-     if(name.endsWith('whatsappSend.ts'))return {sendWhatsAppText:async(_phone,_body,_client,context)=>{
+     if(name.endsWith('outboundDelivery.ts'))return {sendEmailOrDefer:async(client,payload)=>client.asServiceRole.integrations.Core.SendEmail(payload)};
+  if(name.endsWith('whatsappSend.ts'))return {sendWhatsAppText:async(_phone,_body,_client,context)=>{
        sent++;lastContext=context;
        if(transportFailure)throw transportFailure;
        return receipt;

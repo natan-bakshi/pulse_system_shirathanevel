@@ -39,6 +39,7 @@ test('event-reminder fan-out does not mark scheduled source as sent after partia
    require:path=>{
      if(path.startsWith('npm:@base44/sdk'))return {createClientFromRequest:()=>client};
      if(path.endsWith('whatsappReceipt.ts'))return {whatsappEnqueueReceiptState,isWhatsAppEnqueueConfirmed};
+     if(path.endsWith('outboundDelivery.ts'))return {drainDeferredOutbound:async()=>({processed:0}),sendOneSignalOrDefer:async()=>{throw Error('unexpected push transport')}};
      if(path.endsWith('whatsappSend.ts'))return {
        sendWhatsAppToChat:async(chatId,message,_client,ctx)=>{
          const key=ctx.idempotencyKey;

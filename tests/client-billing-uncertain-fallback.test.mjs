@@ -10,6 +10,7 @@ function setup(send){
  const code=esbuild.transformSync(fs.readFileSync('base44/shared/clientBillingMessages.ts','utf8'),{loader:'ts',format:'cjs',target:'es2022'}).code;
  const module={exports:{}};
  vm.runInNewContext(code,{module,exports:module.exports,console:{warn:()=>{}},require:path=>{
+  if(path.endsWith('outboundDelivery.ts'))return {sendEmailOrDefer:async(client,payload)=>client.asServiceRole.integrations.Core.SendEmail(payload)};
   if(path.endsWith('whatsappSend.ts'))return {sendWhatsAppText:send};
   if(path.endsWith('whatsappReceipt.ts'))return {whatsappEnqueueReceiptState,isWhatsAppEnqueueConfirmed};
   if(path.endsWith('customerMessageTone.ts'))return {customerMessageTemplate,formatCustomerMessage};
