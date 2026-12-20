@@ -934,6 +934,7 @@ for (const serviceItem of servicesForSave) {
               onServiceCreated={service=>setAllServices(prev=>prev.some(row=>row.id===service.id)?prev.map(row=>row.id===service.id?{...row,...service}:row):[...prev,service])}
               allSuppliers={allSuppliers}
               onSupplierCreated={supplier => setAllSuppliers(prev => prev.some(row => row.id === supplier.id) ? prev : [...prev, supplier])}
+              onSupplierUpdated={supplier => setAllSuppliers(prev => prev.map(row => row.id === supplier.id ? {...row,...supplier} : row))}
               allPackages={allPackages}
               selectedServices={formData.services}
               onServicesChange={handleServicesChange}

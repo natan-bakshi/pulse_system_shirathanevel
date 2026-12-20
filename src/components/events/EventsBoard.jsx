@@ -840,7 +840,7 @@ export default function EventsBoard() {
 
             <SupplierFormDialog open={showNewSupplierDialog} onOpenChange={setShowNewSupplierDialog}
                 suppliers={suppliers} onSaved={handleSupplierCreated}/>
-            <SupplierContactCard supplier={contactSupplier} onClose={() => setContactSupplier(null)}/>
+            <SupplierContactCard supplier={contactSupplier} suppliers={suppliers} onClose={() => setContactSupplier(null)}/>
 
             {editingService && (
     <Dialog open={!!editingService} onOpenChange={() => setEditingService(null)}>

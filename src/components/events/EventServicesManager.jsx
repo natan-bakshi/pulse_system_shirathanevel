@@ -31,6 +31,7 @@ export default function EventServicesManager({
   onServiceCreated,
   allSuppliers,
   onSupplierCreated,
+  onSupplierUpdated,
   allPackages = [],
   selectedServices,
   onServicesChange,
@@ -1846,7 +1847,7 @@ export default function EventServicesManager({
 
       <SupplierFormDialog open={showNewSupplierDialog} onOpenChange={setShowNewSupplierDialog}
         suppliers={allSuppliers} onSaved={handleSupplierCreated} lockDismiss/>
-      <SupplierContactCard supplier={contactSupplier} onClose={() => setContactSupplier(null)}/>
+      <SupplierContactCard supplier={contactSupplier} suppliers={allSuppliers} onSaved={onSupplierUpdated} onClose={() => setContactSupplier(null)}/>
 
       <Dialog open={showPackageDialog} onOpenChange={setShowPackageDialog}>
         <DialogContent aria-describedby={undefined}

@@ -1651,7 +1651,7 @@ const handleCopyTransport = (service, serviceDetails) => {
       <SupplierFormDialog open={isAdmin && !!showNewSupplierDialog}
         onOpenChange={open => { if (!open) setShowNewSupplierDialog(null); }}
         suppliers={allSuppliers} onSaved={handleSupplierCreated}/>
-      <SupplierContactCard supplier={isAdmin ? contactSupplier : null} onClose={() => setContactSupplier(null)}/>
+      <SupplierContactCard supplier={isAdmin ? contactSupplier : null} suppliers={allSuppliers} onClose={() => setContactSupplier(null)}/>
     </Card>
   );
 }

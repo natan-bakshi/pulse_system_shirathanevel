@@ -1,11 +1,12 @@
-import React from 'react';
-import { Phone, MessageCircle, Copy, Users } from 'lucide-react';
+import React, {useState} from 'react';
+import { Phone, MessageCircle, Copy, Users, Edit } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import EmailAddress from '@/components/ui/EmailAddress';
 import { getWhatsAppLink, getTelLink } from '@/lib/contactSettings';
 import {useLanguage} from '@/i18n/LanguageProvider';
+import SupplierFormDialog from './SupplierFormDialog';
 
 function groupLink(value) {
   try {
@@ -14,10 +15,16 @@ function groupLink(value) {
   } catch { return null; }
 }
 
-// Read-only contact card. No mutation or provider request is made on opening.
-export default function SupplierContactCard({supplier,onClose}) {
-  const {t,dir}=useLanguage();
+// Opening the contact card remains read-only; editing uses the shared supplier form.
+export default function SupplierContactCard({supplier,suppliers=[],onClose,onSaved}) {
   if(!supplier)return null;
+  const currentSupplier=suppliers.find(row=>row.id===supplier.id)||supplier;
+  return <SupplierContactCardBody key={supplier.id} supplier={currentSupplier} suppliers={suppliers} onClose={onClose} onSaved={onSaved}/>;
+}
+
+function SupplierContactCardBody({supplier,suppliers,onClose,onSaved}) {
+  const {t,dir}=useLanguage();
+  const [editing,setEditing]=useState(false);
   const whatsapp=getWhatsAppLink(supplier.phone);
   const group=groupLink(supplier.whatsapp_group_url);
   const tags=(items)=>Array.isArray(items)?items:[];
@@ -40,7 +47,11 @@ export default function SupplierContactCard({supplier,onClose}) {
         {tags(supplier.services_provided).length>0&&<div className="space-y-1"><p className="text-sm font-medium">{t('שירותים:')}</p><div className="flex flex-wrap gap-1">{tags(supplier.services_provided).map(name=><Badge variant="secondary" key={name}>{name}</Badge>)}</div></div>}
         {!supplier.phone&&!group&&!tags(supplier.contact_emails).filter(Boolean).length&&<p className="text-sm text-muted-foreground">{t('לא צוינו פרטי קשר')}</p>}
       </div>
-      <Button type="button" variant="outline" onClick={onClose}>{t('סגור')}</Button>
+      <div className="flex gap-2">
+        <Button type="button" variant="outline" className="flex-1" onClick={onClose}>{t('סגור')}</Button>
+        <Button type="button" className="flex-1" onClick={()=>setEditing(true)}><Edit className="h-4 w-4 me-1"/>{t('עריכה')}</Button>
+      </div>
+      <SupplierFormDialog open={editing} onOpenChange={setEditing} editingSupplier={supplier} suppliers={suppliers} onSaved={onSaved}/>
     </DialogContent>
   </Dialog>;
 }
