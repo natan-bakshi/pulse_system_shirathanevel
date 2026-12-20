@@ -152,7 +152,7 @@ export function SupplierAssignDialog({ open, onOpenChange, searchTerm, setSearch
   );
 }
 
-export function PackageDialog({ open, onOpenChange, form, setForm, searchTerm, setSearchTerm, filteredServices, isCreating, onCreate }) {
+export function PackageDialog({ open, onOpenChange, form, setForm, searchTerm, setSearchTerm, filteredServices, isCreating, onCreate, onCreateNewService, children }) {
   const {t: uiTranslate}=useLanguage();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -166,7 +166,10 @@ export function PackageDialog({ open, onOpenChange, form, setForm, searchTerm, s
             <div className="flex items-center gap-2 pt-6"><Checkbox checked={form.package_includes_vat} onCheckedChange={(checked) => setForm({ ...form, package_includes_vat: checked })} /><Label>{uiTranslate("כולל מע\"מ")}</Label></div>
           </div>
           <div>
-            <Label>{uiTranslate("בחר שירותים")}</Label>
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <Label>{uiTranslate("בחר שירותים")}</Label>
+              {onCreateNewService&&<Button type="button" variant="outline" size="sm" onClick={onCreateNewService}><Plus className="h-4 w-4 ml-1"/>{uiTranslate("צור שירות חדש")}</Button>}
+            </div>
             <div className="relative mb-2"><Search className="absolute right-3 top-3 h-4 w-4 text-gray-400" /><Input placeholder={uiTranslate("חיפוש שירותים...")} value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="pr-10" /></div>
             <div className="space-y-2 max-h-48 overflow-y-auto border rounded p-2">
               {filteredServices.map(service => (
@@ -182,6 +185,7 @@ export function PackageDialog({ open, onOpenChange, form, setForm, searchTerm, s
           <Button variant="outline" onClick={() => { onOpenChange(false); setSearchTerm(""); }} disabled={isCreating}>{uiTranslate("ביטול")}</Button>
           <Button onClick={onCreate} className="bg-red-800 hover:bg-red-700" disabled={isCreating}>{isCreating ? <><Loader2 className="h-4 w-4 ml-2 animate-spin" />{uiTranslate("יוצר חבילה...")}</> : uiTranslate("צור חבילה")}</Button>
         </DialogFooter>
+        {children}
       </DialogContent>
     </Dialog>
   );
@@ -355,7 +359,7 @@ export function AddToPackageDialog({ open, onOpenChange, searchTerm, setSearchTe
   );
 }
 
-export function AddServiceToPackageDialog({ open, onOpenChange, searchTerm, setSearchTerm, filteredServices, selected, setSelected, isAdding, onAdd, onCreateNewService }) {
+export function AddServiceToPackageDialog({ open, onOpenChange, searchTerm, setSearchTerm, filteredServices, selected, setSelected, isAdding, onAdd, onCreateNewService, children }) {
   const {t: uiTranslate}=useLanguage();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -387,6 +391,7 @@ export function AddServiceToPackageDialog({ open, onOpenChange, searchTerm, setS
           <Button variant="outline" onClick={() => { onOpenChange(false); setSearchTerm(""); }} disabled={isAdding}>{uiTranslate("ביטול")}</Button>
           <Button onClick={onAdd} className="bg-red-800 hover:bg-red-700" disabled={isAdding}>{isAdding ? <><Loader2 className="h-4 w-4 ml-2 animate-spin" />{uiTranslate("מוסיף...")}</> : uiTranslate("הוסף שירות")}</Button>
         </DialogFooter>
+        {children}
       </DialogContent>
     </Dialog>
   );

@@ -1,5 +1,7 @@
 /** Fixed labels for internal screens; do not include customer records or identifiers. */
 export const componentLabels=Object.freeze({
+  "השירות נשמר במאגר, אך השמירה לא הושלמה. אפשר לנסות שוב ללא יצירת כפילות.": "The service was saved to the catalog, but saving did not finish. You can retry without creating a duplicate.",
+  "השירות נשמר במאגר, אך לא צורף. ניתן לבחור אותו מתוך השירותים הקיימים.": "The service was saved to the catalog but was not attached. You can select it from existing services.",
   "בלוח אירועים": "On events board",
   "שירותים בקטגוריה": "Services in category",
   "טוען שירותים...": "Loading services…",

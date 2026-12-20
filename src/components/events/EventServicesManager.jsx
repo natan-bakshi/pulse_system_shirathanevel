@@ -817,10 +817,7 @@ export default function EventServicesManager({
     
     const isSelected = selectedServicesForAction.includes(service.id);
 
-    const serviceFormDialog=<ServiceFormDialog open={!!serviceCreateContext} services={allServices}
-    onOpenChange={open=>{if(!open)setServiceCreateContext(null);}} onSaved={handleServiceCreated}/>;
-
-  return (
+    return (
       <div className="flex flex-col lg:flex-row lg:justify-between lg:items-start mb-2 gap-2">
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-1">
@@ -1306,6 +1303,9 @@ export default function EventServicesManager({
       </div>
     );
   };
+
+  const serviceFormDialog=<ServiceFormDialog open={!!serviceCreateContext} services={allServices}
+    onOpenChange={open=>{if(!open)setServiceCreateContext(null);}} onSaved={handleServiceCreated}/>;
 
   return (
     <div className="space-y-4">

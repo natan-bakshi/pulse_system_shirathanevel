@@ -1,3 +1,4 @@
+import ServiceFormDialog from '@/components/services/ServiceFormDialog';
 import { getEventFields, getEventContacts, prepareContacts, normalizeEventValues, validateEventFields } from '@/lib/eventFields';
 import { refreshEventStatus, refreshStoredCardPolicy } from '@/lib/eventStatus';
 import { newAssignmentRecipients, verifyAndRefreshAssignment } from '@/lib/assignmentWhatsAppGuarantee';
@@ -136,6 +137,7 @@ function EventDetailsBody() {
   const [showAddServiceToPackageDialog, setShowAddServiceToPackageDialog] = useState(false);
   const [targetPackageForService, setTargetPackageForService] = useState(null);
   const [newServiceTargetPackageId, setNewServiceTargetPackageId] = useState(null);
+  const [creatingServiceForNewPackage,setCreatingServiceForNewPackage]=useState(false);
   const [availableServicesToAdd, setAvailableServicesToAdd] = useState([]);
   const [selectedServiceToAdd, setSelectedServiceToAdd] = useState([]);
   const [addToPackageSearchTerm, setAddToPackageSearchTerm] = useState("");
@@ -148,14 +150,6 @@ function EventDetailsBody() {
   const [addServiceSearchTerm, setAddServiceSearchTerm] = useState("");
   const [addServiceAsExternal, setAddServiceAsExternal] = useState(false);
   const [showNewServiceDialog, setShowNewServiceDialog] = useState(false);
-  const [newService, setNewService] = useState({
-    service_name: '',
-    service_description: '',
-    category: '',
-    base_price: '',
-    default_includes_vat: false
-  });
-  const [isSavingNewService, setIsSavingNewService] = useState(false);
   const [debouncedAddServiceSearch, setDebouncedAddServiceSearch] = useState("");
 
   const [showAddExistingPackageDialog, setShowAddExistingPackageDialog] = useState(false);
@@ -544,31 +538,22 @@ function EventDetailsBody() {
     return buildGroupedServices(externalServices);
   }, [eventServices, isSupplier, buildGroupedServices]);
 
-  const handleCreateService = useCallback(async () => {
-    if (!newService.service_name.trim()) return;
-    setIsSavingNewService(true);
-    try {
-      const serviceData = {
-        service_name: newService.service_name.trim(),
-        service_description: newService.service_description,
-        category: newService.category,
-        base_price: parseFloat(newService.base_price) || 0,
-        default_includes_vat: newService.default_includes_vat,
-        default_min_suppliers: 0,
-        is_active: true
-      };
-
-      const newServiceRecord = await base44.entities.Service.create(serviceData);
+  const handleServiceCreated = useCallback(async newServiceRecord => {
+    if(creatingServiceForNewPackage){
+      setPackageForm(prev=>({...prev,selectedServices:[...new Set([...prev.selectedServices,newServiceRecord.id])]}));
+      setPackageServiceSearchTerm('');
+      return;
+    }
       const targetPackageIdForNewService = newServiceTargetPackageId;
       let eventServiceData = {
       event_id: eventId,
       service_id: newServiceRecord.id,
-      service_name: serviceData.service_name,
-      custom_price: serviceData.base_price,
+      service_name: newServiceRecord.service_name,
+      custom_price: newServiceRecord.base_price || 0,
         quantity: 1,
-        includes_vat: serviceData.default_includes_vat,
-        service_description: serviceData.service_description,
-        min_suppliers: 0,
+        includes_vat: newServiceRecord.default_includes_vat || false,
+        service_description: newServiceRecord.service_description || '',
+        min_suppliers: newServiceRecord.default_min_suppliers || 0,
         order_index: (eventServices.length + 1) * 10
       };
 
@@ -580,8 +565,7 @@ function EventDetailsBody() {
           isNewStructure = false;
         }
         if (!packageMainItem) {
-          alert(uiTranslate("חבילת היעד לא נמצאה"));
-          return;
+          throw Error("Target package not found");
         }
 
         const currentPackageServices = groupedServices.packages.find(p => p.package_id === targetPackageIdForNewService)?.services || [];
@@ -612,23 +596,13 @@ function EventDetailsBody() {
       await base44.entities.EventService.create(eventServiceData);
       await refreshEventStatus(eventId);
 
-      queryClient.invalidateQueries({ queryKey: ['services'] });
       await loadEventData();
-      setNewService({ service_name: '', service_description: '', category: '', base_price: '', default_includes_vat: false });
-      setNewServiceTargetPackageId(null);
-      setShowNewServiceDialog(false);
       if (targetPackageIdForNewService) {
         setShowAddServiceToPackageDialog(false);
         setTargetPackageForService(null);
         setAddToPackageSearchTerm("");
       }
-    } catch (error) {
-      console.error("Failed to create service:", error);
-      alert(uiTranslate("שגיאה ביצירת השירות"));
-    } finally {
-      setIsSavingNewService(false);
-    }
-  }, [newService, newServiceTargetPackageId, eventServices, groupedServices, eventId, event, loadEventData, queryClient]);
+  }, [creatingServiceForNewPackage,newServiceTargetPackageId,eventServices,groupedServices,eventId,loadEventData]);
 
   // Calculate financials based on EDIT state if editing, otherwise DB state
   const eventForCalculation = useMemo(() => {
@@ -1470,6 +1444,7 @@ function EventDetailsBody() {
             quantity: 1,
             includes_vat: serviceDetails?.default_includes_vat || false,
             service_description: serviceDetails?.service_description || '',
+            min_suppliers: serviceDetails?.default_min_suppliers || 0,
             ...serviceUpdateData
           });
         }
@@ -2098,6 +2073,10 @@ function EventDetailsBody() {
     service.service_name.toLowerCase().includes(debouncedAddToPackageSearch.toLowerCase())
   );
 
+  const serviceFormDialog=<ServiceFormDialog open={isAdmin&&showNewServiceDialog} services={allServices}
+    onOpenChange={open=>{setShowNewServiceDialog(open);if(!open){setNewServiceTargetPackageId(null);setCreatingServiceForNewPackage(false);}}}
+    onSaved={handleServiceCreated}/>;
+
   return (
     <div className="p-2 sm:p-4 lg:p-8 w-full max-w-full overflow-x-hidden space-y-4 sm:space-y-6">
       {isAdmin&&<EventQuoteEnglishDialog open={showEnglishQuoteDialog} onOpenChange={setShowEnglishQuoteDialog}
@@ -2326,28 +2305,14 @@ function EventDetailsBody() {
         </React.Suspense>
       )}
       <SupplierAssignDialog open={showSupplierDialog} onOpenChange={setShowSupplierDialog} searchTerm={supplierSearchTerm} setSearchTerm={setSupplierSearchTerm} filteredSuppliers={filteredSuppliersForDialog} formData={supplierFormData} setFormData={setSupplierFormData} onAssign={handleAssignSuppliers} isSaving={assignmentSaving} />
-      <Dialog open={showNewServiceDialog} onOpenChange={(open) => { setShowNewServiceDialog(open); if (!open) setNewServiceTargetPackageId(null); }}>
-        <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>{t("יצירת שירות חדש")}</DialogTitle></DialogHeader>
-          <div className="space-y-4">
-            <div><Label>{t("שם השירות")}</Label><Input value={newService.service_name} onChange={(e) => setNewService(prev => ({ ...prev, service_name: e.target.value }))} placeholder={t("שם השירות")} /></div>
-            <div><Label>{t("תיאור השירות")}</Label><Textarea value={newService.service_description} onChange={(e) => setNewService(prev => ({ ...prev, service_description: e.target.value }))} placeholder={t("תיאור מפורט של השירות")} /></div>
-            <div><Label>{t("קטגוריה")}</Label><Input value={newService.category} onChange={(e) => setNewService(prev => ({ ...prev, category: e.target.value }))} placeholder={uiTranslate("קטגורית השירות")} /></div>
-            <div><Label>{t("מחיר בסיס")}</Label><Input type="number" value={newService.base_price} onChange={(e) => setNewService(prev => ({ ...prev, base_price: e.target.value }))} placeholder="0" /></div>
-            <div className="flex items-center gap-2"><Checkbox id="new-service-vat-event-details" checked={newService.default_includes_vat} onCheckedChange={(checked) => setNewService(prev => ({ ...prev, default_includes_vat: checked }))} /><Label htmlFor="new-service-vat-event-details">{t("כולל מע״מ כברירת מחדל")}</Label></div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => { setShowNewServiceDialog(false); setNewServiceTargetPackageId(null); }} disabled={isSavingNewService}>{t("ביטול")}</Button>
-            <Button onClick={handleCreateService} disabled={isSavingNewService || !newService.service_name}>{isSavingNewService ? uiTranslate("שומר...") : uiTranslate("צור שירות")}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-      <PackageDialog open={showPackageDialog} onOpenChange={setShowPackageDialog} form={packageForm} setForm={setPackageForm} searchTerm={packageServiceSearchTerm} setSearchTerm={setPackageServiceSearchTerm} filteredServices={filteredServicesForPackage} isCreating={isCreatingPackage} onCreate={handleCreatePackage} />
+      <PackageDialog open={showPackageDialog} onOpenChange={setShowPackageDialog} form={packageForm} setForm={setPackageForm} searchTerm={packageServiceSearchTerm} setSearchTerm={setPackageServiceSearchTerm} filteredServices={filteredServicesForPackage} isCreating={isCreatingPackage} onCreate={handleCreatePackage} onCreateNewService={()=>{setNewServiceTargetPackageId(null);setCreatingServiceForNewPackage(true);setShowNewServiceDialog(true);}}>
+        {creatingServiceForNewPackage&&serviceFormDialog}
+      </PackageDialog>
       <EditPackageDialog open={showEditPackageDialog} onOpenChange={setShowEditPackageDialog} form={editPackageForm} setForm={setEditPackageForm} isSaving={isSavingPackageEdit} onSave={handleSavePackageEdit} primaryCurrency={event?.primary_currency || 'ILS'} exchangeRate={(() => { const r = appSettings.find(s => s.setting_key === 'usd_ils_exchange_rate'); return r ? parseFloat(r.setting_value) || 3.6 : 3.6; })()} />
       <AddServiceDialog open={showAddServiceDialog} onOpenChange={setShowAddServiceDialog} searchTerm={addServiceSearchTerm} setSearchTerm={setAddServiceSearchTerm} filteredServices={filteredServicesForAdd} selected={selectedServicesToAdd} setSelected={setSelectedServicesToAdd} isAdding={isAddingServices} onAdd={handleAddStandaloneServices} isExternal={addServiceAsExternal} setIsExternal={setAddServiceAsExternal} />
       <AddExistingPackageDialog open={showAddExistingPackageDialog} onOpenChange={setShowAddExistingPackageDialog} searchTerm={existingPackageSearchTerm} setSearchTerm={setExistingPackageSearchTerm} filteredPackages={filteredExistingPackages} selected={selectedExistingPackage} setSelected={setSelectedExistingPackage} isAdding={isAddingExistingPackage} onAdd={handleAddExistingPackage} />
       <AddToPackageDialog open={showAddToPackageDialog} onOpenChange={setShowAddToPackageDialog} searchTerm={addToPackageSearchTerm} setSearchTerm={setAddToPackageSearchTerm} filteredServices={filteredServicesForAddToPackage} selectedServices={selectedServicesForPackage} setSelectedServices={setSelectedServicesForPackage} targetPackageId={targetPackageId} setTargetPackageId={setTargetPackageId} groupedPackages={groupedServices.packages} newPackageData={newPackageData} setNewPackageData={setNewPackageData} saveGlobalPackage={saveGlobalPackage} setSaveGlobalPackage={setSaveGlobalPackage} isAdding={isAddingServicesToPackage} onAdd={handleAddServicesToPackage} />
-      <AddServiceToPackageDialog open={showAddServiceToPackageDialog} onOpenChange={setShowAddServiceToPackageDialog} searchTerm={addToPackageSearchTerm} setSearchTerm={setAddToPackageSearchTerm} filteredServices={filteredServicesForAddToPackage} selected={selectedServiceToAdd} setSelected={setSelectedServiceToAdd} isAdding={isAddingServiceToPackage} onAdd={handleAddServiceToExistingPackage} onCreateNewService={() => { setNewServiceTargetPackageId(targetPackageForService); setShowNewServiceDialog(true); }} />
+      <AddServiceToPackageDialog open={showAddServiceToPackageDialog} onOpenChange={setShowAddServiceToPackageDialog} searchTerm={addToPackageSearchTerm} setSearchTerm={setAddToPackageSearchTerm} filteredServices={filteredServicesForAddToPackage} selected={selectedServiceToAdd} setSelected={setSelectedServiceToAdd} isAdding={isAddingServiceToPackage} onAdd={handleAddServiceToExistingPackage} onCreateNewService={() => { setCreatingServiceForNewPackage(false); setNewServiceTargetPackageId(targetPackageForService); setShowNewServiceDialog(true); }}>{!creatingServiceForNewPackage&&serviceFormDialog}</AddServiceToPackageDialog>
       {documentDialogState && (
         <React.Suspense fallback={null}>
           <PaymentDocumentDialog
