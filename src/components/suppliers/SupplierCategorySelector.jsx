@@ -16,23 +16,29 @@ function CategoryServices({entry, loading, failed}) {
   </div>;
 }
 
-export default function SupplierCategorySelector({catalog, selectedCategories, onChange, loading, failed, boardSettingsError}) {
+export default function SupplierCategorySelector({catalog, selectedCategories, onChange, loading, failed, boardSettingsError, boardSettingsLoading=false, supplierCategoriesError=false, multiple=true, label="קטגוריות שיבוץ"}) {
   const {t}=useLanguage();
   const [open,setOpen]=useState(false);
   const [expanded,setExpanded]=useState(null);
   const [selectedInfo,setSelectedInfo]=useState(null);
   const [newCategory,setNewCategory]=useState('');
-  const selected=[...new Set(selectedCategories.map(item=>item.trim()).filter(Boolean))];
+  const normalized=[...new Set(selectedCategories.map(item=>item.trim()).filter(Boolean))];
+  const selected=multiple?normalized:normalized.slice(0,1);
   const available=catalog.filter(entry=>!selected.includes(entry.name));
   const add=name=>{
     const clean=name.trim();
-    if(clean&&!selected.includes(clean))onChange([...selected,clean]);
+    if(clean&&!selected.includes(clean)){
+      onChange(multiple?[...selected,clean]:[clean]);
+      if(!multiple)setSelectedInfo(null);
+    }
     setNewCategory('');
     setOpen(false);
     setExpanded(null);
   };
   return <div className="space-y-2">
-    <Label>{t('קטגוריות שיבוץ')}</Label>
+    <Label>{t(label)}</Label>
+    {boardSettingsLoading&&<p className="text-xs text-muted-foreground" role="status">{t('טוען את סימון לוח האירועים...')}</p>}
+    {supplierCategoriesError&&<p className="text-xs text-amber-700" role="status">{t('לא ניתן לטעון את כל קטגוריות הספקים')}</p>}
     {boardSettingsError&&<p className="text-xs text-amber-700" role="status">{t('לא ניתן לטעון את סימון לוח האירועים')}</p>}
     {/* Inline disclosure stays inside the modal's focus and scroll boundary. */}
     <Button type="button" variant="outline" className="w-full justify-between font-normal"
@@ -67,7 +73,7 @@ export default function SupplierCategorySelector({catalog, selectedCategories, o
           <Check className="h-3 w-3"/>
           <button type="button" className="inline-flex items-center gap-1 hover:underline" aria-expanded={selectedInfo===name}
             onClick={()=>setSelectedInfo(selectedInfo===name?null:name)} aria-label={t('שירותים בקטגוריה')+' '+name}>
-            {entry.onBoard&&<Table2 className="h-3 w-3"/>}{name}<Info className="h-3 w-3"/>
+            {entry.onBoard&&<Table2 className="h-3 w-3"/>}{name}{entry.onBoard&&!multiple&&<span className="text-[10px] text-blue-700">{t('בלוח אירועים')}</span>}<Info className="h-3 w-3"/>
           </button>
           <button type="button" onClick={()=>{onChange(selected.filter(item=>item!==name));if(selectedInfo===name)setSelectedInfo(null);}} aria-label={t('הסר קטגוריה')+' '+name} className="p-1 hover:text-red-600"><X className="h-3 w-3"/></button>
         </Badge>;

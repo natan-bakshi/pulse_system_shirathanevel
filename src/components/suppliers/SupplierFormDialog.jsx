@@ -12,6 +12,7 @@ import {Save,Loader2,Calendar,MessageCircle,Link as LinkIcon} from 'lucide-react
 import ContactPicker from '@/components/ui/ContactPicker';
 import SupplierCategorySelector from './SupplierCategorySelector';
 import {supplierFormData,supplierFormPayload,supplierCategoryCatalog} from '@/lib/supplierFormData';
+import {readCategoryInventory} from '@/lib/categoryDetailsCatalog';
 import {useLanguage} from '@/i18n/LanguageProvider';
 
 // Mounted only while open, so a new session cannot inherit another supplier's form.
@@ -31,18 +32,8 @@ function SupplierFormDialogBody({onOpenChange,editingSupplier=null,suppliers=[],
   // and service ordering/filtering remain untouched.
   const {data:services=[],isLoading:catalogLoading,isError:catalogError}=useQuery({
     queryKey:['supplier-form-category-services'],
-    queryFn:async()=>{
-      const found=new Map();
-      for(let skip=0;;skip+=100){
-        const page=await base44.entities.Service.list('id',100,skip);
-        if(!Array.isArray(page))throw Error('Service catalog unavailable');
-        const previous=found.size;
-        for(const row of page)found.set(row.id,row);
-        if(page.length<100)break;
-        if(found.size===previous)throw Error('Service catalog pagination did not advance');
-      }
-      return [...found.values()];
-    },staleTime:0
+    queryFn:()=>readCategoryInventory(base44.entities.Service),
+    staleTime:0
   });
   const {data:settings=[],isError:boardSettingsError}=useQuery({
     queryKey:['supplier-form-board-categories'],

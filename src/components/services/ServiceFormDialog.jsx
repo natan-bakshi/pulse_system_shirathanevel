@@ -1,10 +1,12 @@
 import React, {useEffect,useMemo,useRef,useState} from 'react';
-import {useQueryClient} from '@tanstack/react-query';
+import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {base44} from '@/api/base44Client';
 import {refreshEventStatus} from '@/lib/eventStatus';
 import {persistCatalogEnglish} from '@/lib/catalogEnglish';
 import CatalogEnglishFields from '@/components/services/CatalogEnglishFields';
-import CategorySelector from '@/components/common/CategorySelector';
+import SupplierCategorySelector from '@/components/suppliers/SupplierCategorySelector';
+import {supplierCategoryCatalog} from '@/lib/supplierFormData';
+import {readCategoryInventory} from '@/lib/categoryDetailsCatalog';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {Textarea} from '@/components/ui/textarea';
@@ -47,7 +49,30 @@ function ServiceFormDialogBody({editingService=null,services=[],onOpenChange,onS
   const [englishLoading,setEnglishLoading]=useState(!!editingService);
   const [englishError,setEnglishError]=useState('');
   const [saveError,setSaveError]=useState('');
-  const serviceCategoryOptions=useMemo(()=>services.map(service=>service.category).filter(Boolean),[services]);
+  // Share the supplier editor's full-catalog/board queries. Use the catalog
+  // already supplied by this screen immediately; refresh in the background.
+  const {data:categoryServices,isLoading:catalogLoading,isError:catalogError}=useQuery({
+    queryKey:['supplier-form-category-services'],
+    queryFn:()=>readCategoryInventory(base44.entities.Service),
+    staleTime:0
+  });
+  const {data:boardSettings,isLoading:boardSettingsLoading,isError:boardSettingsError}=useQuery({
+    queryKey:['supplier-form-board-categories'],
+    queryFn:()=>base44.entities.AppSettings.filter({setting_key:'events_board_categories'}),
+    staleTime:0
+  });
+  const {data:supplierCategories,isError:supplierCategoriesError}=useQuery({
+    queryKey:['suppliers','category-inventory'],
+    // Only the category field and ID, never contact details.
+    queryFn:()=>readCategoryInventory(base44.entities.Supplier,['id','categories']),
+    staleTime:0
+  });
+  const serviceCategoryCatalog=useMemo(()=>supplierCategoryCatalog(
+    categoryServices ?? services,
+    supplierCategories ?? [],
+    boardSettings ?? [],
+    formData.category?[formData.category]:[]
+  ),[categoryServices,services,supplierCategories,boardSettings,formData.category]);
 
   useEffect(()=>{
     if(!editingService?.id)return;
@@ -71,12 +96,14 @@ function ServiceFormDialogBody({editingService=null,services=[],onOpenChange,onS
     setEnglishTouched(old=>old.includes(key)?old:[...old,key]);
   };
   const cacheSavedService=record=>{
-    queryClient.setQueryData(['services'],current=>{
+    const updateCatalog=current=>{
       if(!Array.isArray(current))return current;
       return current.some(row=>row.id===record.id)
         ? current.map(row=>row.id===record.id?{...row,...record}:row)
         : [...current,record];
-    });
+    };
+    queryClient.setQueryData(['services'],updateCatalog);
+    queryClient.setQueryData(['supplier-form-category-services'],updateCatalog);
   };
   const handleSave=async()=>{
     if(savingRef.current||!formData.service_name.trim()||englishLoading&&englishTouched.length)return;
@@ -177,11 +204,17 @@ function ServiceFormDialogBody({editingService=null,services=[],onOpenChange,onS
                 onChange={e => setFormData({ ...formData, base_price: e.target.value })} 
               />
             </div>
-            <CategorySelector
-              label={uiTranslate("קטגוריה")}
-              options={serviceCategoryOptions}
+            <SupplierCategorySelector
+              label="קטגוריה"
+              multiple={false}
+              catalog={serviceCategoryCatalog}
+              loading={catalogLoading}
+              failed={catalogError}
+              boardSettingsLoading={boardSettingsLoading}
+              boardSettingsError={boardSettingsError}
+              supplierCategoriesError={supplierCategoriesError}
               selectedCategories={formData.category ? [formData.category] : []}
-              onChange={(categories) => setFormData({ ...formData, category: categories[0] || "" })}
+              onChange={categories=>setFormData(prev=>({...prev,category:categories[0]||''}))}
             />
             
             <div>
