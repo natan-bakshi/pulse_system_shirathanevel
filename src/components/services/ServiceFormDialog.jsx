@@ -23,7 +23,7 @@ import {useLanguage} from '@/i18n/LanguageProvider';
 export default function ServiceFormDialog({open,...props}) {
   return open ? <ServiceFormDialogBody key={props.editingService?.id || 'new'} {...props}/> : null;
 }
-function ServiceFormDialogBody({editingService=null,services=[],onOpenChange,onSaved}) {
+function ServiceFormDialogBody({editingService=null,services=[],onOpenChange,onSaved,onCatalogSaved}) {
   const {t,dir}=useLanguage();
   const uiTranslate=t;
   const queryClient=useQueryClient();
@@ -39,6 +39,8 @@ function ServiceFormDialogBody({editingService=null,services=[],onOpenChange,onS
   const [isSaving,setIsSaving]=useState(false);
   const savingRef=useRef(false);
   const savedRecordRef=useRef(editingService);
+  const didPersistRef=useRef(false);
+  const needsStatusRefresh=useRef(false);
   const [englishValues,setEnglishValues]=useState({});
   const [englishTouched,setEnglishTouched]=useState([]);
   const [englishRecord,setEnglishRecord]=useState(null);
@@ -88,9 +90,13 @@ function ServiceFormDialogBody({editingService=null,services=[],onOpenChange,onS
         const result=await base44.entities.Service.update(previous.id,dataToSave);
         record={...previous,...dataToSave,...result,id:previous.id};
         savedRecordRef.current=record;
+        didPersistRef.current=true;
         cacheSavedService(record);
-        if(editingService&&dataToSave.default_min_suppliers!==previous.default_min_suppliers){
+        onCatalogSaved?.(record);
+        if(editingService&&dataToSave.default_min_suppliers!==previous.default_min_suppliers)needsStatusRefresh.current=true;
+        if(needsStatusRefresh.current){
           await refreshEventStatus(undefined,{serviceId:previous.id});
+          needsStatusRefresh.current=false;
         }
       }else{
         const maxOrder=services.reduce((max,service)=>Math.max(max,service.default_order_index||0),-1);
@@ -100,7 +106,9 @@ function ServiceFormDialogBody({editingService=null,services=[],onOpenChange,onS
         record={...payload,...result};
         // If English persistence fails, retry updates this same service.
         savedRecordRef.current=record;
+        didPersistRef.current=true;
         cacheSavedService(record);
+        onCatalogSaved?.(record);
       }
       if(englishTouched.length){
         await persistCatalogEnglish(base44,{entity:'Service',id:record.id,source:dataToSave,
@@ -108,9 +116,9 @@ function ServiceFormDialogBody({editingService=null,services=[],onOpenChange,onS
       }
     }catch(error){
       console.error('Failed to save service:',error);
-      setSaveError(savedRecordRef.current?.id
+      setSaveError(didPersistRef.current
         ? t('השירות נשמר במאגר, אך השמירה לא הושלמה. אפשר לנסות שוב ללא יצירת כפילות.')
-        : t('שגיאה ביצירת השירות'));
+        : t(editingService?'שגיאה בשמירת השירות':'שגיאה ביצירת השירות'));
       if(englishTouched.length)setEnglishError(t('נדרש לבדוק את שמירת הגרסה האנגלית: ')+(error.message||''));
       savingRef.current=false;setIsSaving(false);return;
     }

@@ -171,7 +171,6 @@ export default function EventServicesManager({
   };
 
   const handleServiceCreated = createdService => {
-    onServiceCreated?.(createdService);
     if(serviceCreateContext==='new-package'){
       setPackageForm(prev=>({...prev,selectedServices:[...new Set([...prev.selectedServices,createdService.id])]}));
       setPackageServiceSearchTerm('');
@@ -1305,7 +1304,7 @@ export default function EventServicesManager({
   };
 
   const serviceFormDialog=<ServiceFormDialog open={!!serviceCreateContext} services={allServices}
-    onOpenChange={open=>{if(!open)setServiceCreateContext(null);}} onSaved={handleServiceCreated}/>;
+    onOpenChange={open=>{if(!open)setServiceCreateContext(null);}} onSaved={handleServiceCreated} onCatalogSaved={onServiceCreated}/>;
 
   return (
     <div className="space-y-4">
@@ -1892,7 +1891,7 @@ export default function EventServicesManager({
               </div>
             </div>
             <div>
-              <div className="flex items-center justify-between gap-2 mb-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
                 <Label>{uiTranslate("בחר שירותים")}</Label>
                 <Button type="button" size="sm" variant="outline" onClick={()=>setServiceCreateContext('new-package')}><Plus className="h-4 w-4 ml-1"/>{uiTranslate("צור שירות חדש")}</Button>
                 {newPackageSelectedCount > 0 && <span className="text-xs text-gray-500">{newPackageSelectedCount} {uiTranslate("שירותים נבחרים")}</span>}
