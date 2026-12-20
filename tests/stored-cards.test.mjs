@@ -733,3 +733,17 @@ test("status preserves expired pending capture for safe reconciliation",async()=
  assert.equal(f.db.CardSetupRequest[0].state,"pending");
  assert.equal(f.calls.filter(c=>c.payload.request?.AddToken).length,1);
 });
+test("regular-only agreement denies exceptional quotes, notices and charges even with a forged consent flag",async()=>{
+ const f=fixture(),a=f.db.EventAgreement[0];
+ // Simulate inconsistent historical data: explicit opt-out has precedence.
+ a.snapshot.exceptional_enabled=false;
+ a.signature.accepted.exceptional=true;
+ const exceptional={...chargeBody,chargeKind:"exceptional",milestoneId:""};
+ f.db.AgreementChargeNotice=[{id:"old-notice",agreement_id:"agreement",state:"accepted",amount:100}];
+ const ctx=await request("charge_context",chargeBody);assert.equal(ctx.status,200);assert.deepEqual(ctx.data.notices,[]);
+ for(const action of ["quote","charge_notice","charge"])assert.equal((await request(action,exceptional)).status,409,action);
+ assert.equal(f.calls.length,0);assert.equal(f.db.AgreementChargeNotice.length,1);
+ assert.equal(f.db.Payment?.length||0,0);
+ const regular=await request("charge",chargeBody);assert.equal(regular.data.state,"completed",JSON.stringify(regular));
+ assert.equal(f.db.Payment[0].charge_type,"regular");
+});

@@ -96,3 +96,15 @@ test("deposit explanation uses actual configured fee and distinguishes bank tran
  assert.match(guidance.depositExplanation(a),/2.5%/);assert.match(guidance.depositExplanation(a),/ללא עמלת סליקה מטעמנו/);
  a.snapshot.fee_config.processing_fee_enabled="false";assert.match(guidance.depositExplanation(a),/ללא עמלת סליקה לפי הסכם זה/);
 });
+
+test("regular-only agreement shows regular cap and milestones but no exceptional charge labels in either language",()=>{
+ const base={event_name:"Test",event_date:"2026-09-27",currency:"ILS",total:500,terms:"Terms",milestones:[{label:"Payment",amount:500,due_date:"2026-09-27"}],require_token:true,require_deposit:false,regular_cap:500,exceptional_cap:1000,exceptional_notice:true,exceptional_notice_days:3};
+ for(const language of ["he","en"]){
+  const render=snapshot=>renderToStaticMarkup(globalThis.__React.createElement(AgreementView,{snapshot,language}));
+  const enabled=render(base),disabled=render({...base,exceptional_enabled:false});
+  assert.match(enabled,/חיוב חריג|Exceptional charge limit/);
+  assert.match(disabled,/תקרת חיוב רגיל|Regular charge limit/);
+  assert.doesNotMatch(disabled,/חיוב חריג|exceptional charge|1,000/i);
+  assert.match(disabled,/Payment/);
+ }
+});

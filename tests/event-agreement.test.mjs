@@ -307,3 +307,69 @@ test("legacy unsigned no-card snapshot is cleaned before signing while signed da
  const before=JSON.stringify(row.snapshot),hash=row.content_hash;
  await req("view",auth);assert.equal(JSON.stringify(row.snapshot),before);assert.equal(row.content_hash,hash);
 });
+
+test("exceptional authorization defaults on and the signed opt-out removes its clause and cap in both languages",async()=>{
+ const f=fixture();
+ f.db.AppSettings.push(
+  {setting_key:"closing_invitation_template",setting_value:"שלום {{customer_name}}, מקרה קצה 200%: {{link}}"},
+  {setting_key:"closing_otp_template",setting_value:"קוד {{code}}, חיוב חריג"},
+  {setting_key:"closing_signed_template",setting_value:"הסכם חיובים חריגים 200%"},
+  {setting_key:"closing_message_template",setting_value:"תשלום {{amount}}, מקרה קצה 200%"}
+ );
+ const legacy=await req("preview",{eventId:"event"});assert.equal(legacy.status,200);
+ assert.equal(legacy.data.exceptional_enabled,true);
+ const base={...legacy.data,eventId:"event",name:"Synthetic Client",phone:"0500000000",require_token:true,require_deposit:true,send_copy:false};
+ delete base.exceptional_enabled;
+ const ordinary=await req("create",base);assert.equal(ordinary.status,200,JSON.stringify(ordinary));
+ assert.equal(ordinary.data.snapshot.exceptional_enabled,true);
+ assert.equal(ordinary.data.snapshot.exceptional_cap,2000);
+ assert.ok(ordinary.data.snapshot.clauses.some(c=>c.code==="exceptional"));
+ const original=structuredClone(f.db.EventAgreement[0].snapshot);
+ const result=await req("create",{...base,exceptional_enabled:false,exceptional_cap:"ignored",regular_cap:2000,send_copy:true});
+ assert.equal(result.status,200,JSON.stringify(result));const a=result.data,s=a.snapshot;
+ assert.equal(s.exceptional_enabled,false);
+ assert.equal(s.regular_cap,1000);assert.equal(s.milestones.at(-1).cumulative_amount,1000);
+ for(const v of [s,...Object.values(s.translations)]){
+  assert.deepEqual(v.clauses.map(c=>c.code),["terms","token","regular","fee","changes"]);
+  assert.ok(!("exceptional_cap" in v));assert.ok(!("exceptional_notice" in v));assert.ok(!("exceptional_notice_days" in v));
+ }
+ assert.deepEqual(f.db.EventAgreement[0].snapshot,original);
+ assert.equal(a.require_token,true);assert.equal(a.require_deposit,true);
+ assert.equal((await req("issue",{agreementId:a.id,send:true})).status,200);
+ const auth=await authenticate(a);
+ const signed=await req("sign",{...auth,name:"Synthetic Client",contentHash:a.content_hash,accepted:{terms:true,token:true,regular:true,fee:true,changes:true,exceptional:true},strokes:[[[.1,.2],[.2,.4],[.4,.5],[.5,.3],[.7,.4]]]});
+ assert.equal(signed.status,200,JSON.stringify(signed));
+ assert.deepEqual(Object.keys(signed.data.signature.accepted),["terms","token","regular","fee","changes"]);
+ assert.deepEqual(f.db.ConsentClause.map(c=>c.code),["terms","token","regular","fee","changes"]);
+ assert.equal(f.db.Event[0].status,"quote","card and deposit requirements stay in effect");
+ assert.equal(globalThis.__pdfCount,1);
+ for(const m of f.db.PaymentMilestone.filter(m=>m.agreement_id===a.id)){m.notify_at="2020-01-01";m.notification_enabled=true;}
+ await lifecycle.processAgreementMilestones(f.client,{});
+ assert.ok(globalThis.__messages.length>=3);
+ for(const m of globalThis.__messages)assert.doesNotMatch(m.message,/200%|מקרה קצה|חיוב(?:ים)? חריג(?:ים)?/);
+ assert.equal(f.db.Payment?.length||0,0);
+});
+
+test("opt-out validates custom contract wording instead of silently altering it",async()=>{
+ const f=fixture(),p=await req("preview",{eventId:"event"});
+ const body={...p.data,eventId:"event",name:"Test",phone:"0500000000",require_token:true,require_deposit:true,exceptional_enabled:false,terms:"תנאים: חיוב חריג של 200%."};
+ const rejected=await req("create",body);assert.equal(rejected.status,400);
+ assert.match(rejected.data.error,/הנוסח המותאם/);
+ assert.equal(f.db.EventAgreement?.length||0,0);
+ assert.equal((await req("create",{...body,terms:p.data.terms,exceptional_enabled:"false"})).status,400);
+});
+
+test("English regular-only agreement does not require unused exceptional text translation",async()=>{
+ const f=fixture();f.db.Event[0].event_name="Test Event";
+ f.db.AppSettings.push({setting_key:"closing_terms_text_en",setting_value:"Test engagement terms"},{setting_key:"closing_exceptional_text_en",setting_value:"חיוב חריג"});
+ const p=await req("preview",{eventId:"event"});assert.equal(p.status,200);
+ assert.deepEqual(p.data.available_languages,["he"]);
+ assert.deepEqual(p.data.available_languages_without_exceptional,["he","en"]);
+ const variant=p.data.translations.en;
+ const result=await req("create",{...p.data,...variant,eventId:"event",name:"Test",phone:"0500000000",form_language:"en",message_language:"en",require_token:true,require_deposit:false,exceptional_enabled:false,send_copy:false});
+ assert.equal(result.status,200,JSON.stringify(result));
+ const a=result.data,auth=await authenticate(a);
+ const r=await req("sign",{...auth,name:"Synthetic Client",language:"en",contentHash:a.content_hash,accepted:Object.fromEntries(a.snapshot.clauses.map(c=>[c.code,true])),strokes:[[[.1,.2],[.2,.4],[.4,.5],[.5,.3],[.7,.4]]]});
+ assert.equal(r.status,200,JSON.stringify(r));assert.equal(r.data.signature.language,"en");
+ assert.equal(f.db.ConsentClause.some(c=>c.code==="exceptional"),false);
+});
