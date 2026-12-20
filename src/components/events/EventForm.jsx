@@ -931,7 +931,7 @@ for (const serviceItem of servicesForSave) {
             <EventServicesManager
               fieldConfig={organizerEventFields}
               allServices={allServices}
-              onServiceCreated={service=>setAllServices(prev=>prev.some(row=>row.id===service.id)?prev:[...prev,service])}
+              onServiceCreated={service=>setAllServices(prev=>prev.some(row=>row.id===service.id)?prev.map(row=>row.id===service.id?{...row,...service}:row):[...prev,service])}
               allSuppliers={allSuppliers}
               onSupplierCreated={supplier => setAllSuppliers(prev => prev.some(row => row.id === supplier.id) ? prev : [...prev, supplier])}
               allPackages={allPackages}
