@@ -251,7 +251,7 @@ export default function EventServicesManager({
       if (!service) return null;
       
       // Check for duplicates if needed, though we disable/filter in UI
-      if (selectedServices.some(s => s.service_id === serviceId)) return null;
+      if (selectedServices.some(s => !s.is_package_main_item && s.service_id === serviceId)) return null;
 
       return {
         id: `temp_${Date.now()}_${index}`, 
@@ -295,7 +295,7 @@ export default function EventServicesManager({
   const filteredServicesForAdd = useMemo(() => {
     return allServices.filter(service => 
       service.service_name.toLowerCase().includes(serviceSearchTerm.toLowerCase()) &&
-      !selectedServices.some(s => s.service_id === service.id) // Filter out already selected services
+      !selectedServices.some(s => !s.is_package_main_item && s.service_id === service.id) // Filter out already selected services
     );
   }, [allServices, serviceSearchTerm, selectedServices]);
 
@@ -307,12 +307,12 @@ export default function EventServicesManager({
     const search = directPackageServiceSearch.toLowerCase();
     return allServices.filter(service =>
       service.service_name.toLowerCase().includes(search) &&
-      !selectedServices.some(s => s.service_id === service.id)
+      !selectedServices.some(s => !s.is_package_main_item && s.service_id === service.id)
     );
   }, [allServices, directPackageServiceSearch, selectedServices]);
 
   const handleRemoveService = (serviceId) => {
-    onServicesChange(selectedServices.filter(s => s.service_id !== serviceId));
+    onServicesChange(selectedServices.filter(s => s.is_package_main_item || s.service_id !== serviceId));
   };
 
   const handleServiceChange = useCallback((itemId, field, value) => {
@@ -355,7 +355,7 @@ export default function EventServicesManager({
     if (!selectedServiceForSupplier || selectedServiceForSupplier.is_external) return;
     
     const updatedServices = selectedServices.map(s => {
-      if (s.service_id === selectedServiceForSupplier.service_id) {
+      if (!s.is_package_main_item && s.service_id === selectedServiceForSupplier.service_id) {
         return {
           ...s,
           supplier_ids: supplierFormData.supplierIds,
