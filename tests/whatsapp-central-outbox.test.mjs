@@ -610,3 +610,44 @@ test('worker classifies safe rejections and uncertainty without automatic duplic
  assert.equal(classifyWhatsAppError({errorCode:503},1).status,'unknown');
  assert.equal(classifyWhatsAppError({deliveryUncertain:true,errorCode:0},1).status,'unknown');
 });
+
+test('Shabbat plus Rosh Hashanah: new, preexisting, document and manual WhatsApp jobs are held and dispatched once after the last holy day',async t=>{
+ const blocked=new Date('2026-09-12T09:00:00Z');
+ t.mock.timers.enable({apis:['Date'],now:blocked});
+ const f=fixture({selectedProvider:'green',green_interval_ms:0});
+ // Existing due row (e.g. retry or a pre-upgrade manual send) must also defer.
+ const existing=await sendWhatsAppText('0501234567','existing reminder',f.client,{idempotencyKey:'holy-existing'});
+ f.jobs[0].available_at='2026-09-12T08:00:00.000Z';
+ const receipt=await sendWhatsAppText('0501234567','client payment reminder',f.client,{sourceType:'client_payment_reminder',idempotencyKey:'holy-billing'});
+ const doc=await sendWhatsAppFileUri('0501234567','private/synthetic','test.pdf','document',f.client,{sourceType:'financial_document'});
+ assert.equal(existing.queued,true);assert.equal(receipt.queued,true);assert.equal(doc.queued,true);
+ assert.equal(f.jobs.length,3);
+ const end=f.jobs[1].available_at;
+ assert.match(end,/^2026-09-13T/);assert.equal(f.jobs[2].available_at,end);
+ const attempts=[];
+ const opts={maxRuntimeMs:9000,transport:async job=>{attempts.push(job.id);return {messageId:'synthetic-'+job.id};}};
+ await drainWhatsAppOutbox(f.client,opts);
+ assert.equal(attempts.length,0);
+ assert.equal(f.jobs[0].available_at,end);assert.equal(f.jobs[0].attempt_count,0);
+ assert.equal(f.jobs.every(j=>j.status==='queued'),true);
+ const duplicate=await sendWhatsAppText('0501234567','client payment reminder',f.client,{sourceType:'client_payment_reminder',idempotencyKey:'holy-billing'});
+ assert.equal(duplicate.jobId,receipt.jobId);assert.equal(f.jobs.length,3);
+ t.mock.timers.setTime(Date.parse(end));
+ const result=await drainWhatsAppOutbox(f.client,opts);
+ assert.equal(result.accepted,3);assert.equal(new Set(attempts).size,3);
+ await drainWhatsAppOutbox(f.client,opts);assert.equal(attempts.length,3);
+ assert.equal(f.jobs.every(j=>j.status==='accepted'&&j.attempt_count===1),true);
+});
+
+test('final WhatsApp provider guard forbids transport on a holy day for both providers',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:new Date('2026-09-21T10:00:00Z')});
+ const prior=globalThis.fetch;let requests=0;
+ globalThis.fetch=async()=>{requests++;throw Error('unexpected provider request');};
+ try{
+  for(const provider of ['green','wasender']){
+   await assert.rejects(sendWhatsAppTransport({chat_id:'972501234567@c.us',message_type:'text',message_text:'synthetic'},provider,fixture().client),
+    error=>typeof error.outboundDeferredUntil==='string'&&error.deliveryUncertain===false);
+  }
+  assert.equal(requests,0);
+ }finally{globalThis.fetch=prior;}
+});

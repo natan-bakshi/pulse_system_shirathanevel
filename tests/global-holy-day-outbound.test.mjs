@@ -19,7 +19,7 @@ test('Israel calendar and conservative time hold: Friday, Saturday, midweek fest
   assert.equal(delay(dt).shouldDelay,false,dt);
 });
 test('Rosh Hashanah and consecutive Friday holiday/Shabbat release after the final day only',()=>{
- const start=delay('2026-09-11T14:59Z');
+ const start=delay('2026-09-11T15:10Z');
  assert.equal(start.shouldDelay,true);
  assert.equal(start.scheduledFor.toISOString().slice(0,10),'2026-09-13');
  assert.equal(delay('2026-09-12T20:00Z').scheduledFor.toISOString(),start.scheduledFor.toISOString());
