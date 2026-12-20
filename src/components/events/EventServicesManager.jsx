@@ -1962,7 +1962,7 @@ export default function EventServicesManager({
       <SupplierContactCard supplier={contactSupplier} onClose={() => setContactSupplier(null)}/>
 
       <Dialog open={showPackageDialog} onOpenChange={setShowPackageDialog}>
-        <DialogContent 
+        <DialogContent aria-describedby={undefined}
           className="max-w-md"
           onInteractOutside={(e) => e.preventDefault()}
           onEscapeKeyDown={(e) => e.preventDefault()}

@@ -137,3 +137,14 @@ test('real React event dialog selects catalog without any event service, searche
   assert.equal(document.querySelectorAll('[role=dialog]').length,1);
  }finally{await React.act(async()=>root.unmount());await pause(80);}
 });
+
+test('package main placeholders cannot reserve catalog IDs, receive child suppliers or be removed with a child',()=>{
+ const source=fs.readFileSync('src/components/events/EventServicesManager.jsx','utf8');
+ assert.match(source,/selectedServices\.filter\(s => s\.is_package_main_item \|\| s\.service_id !== serviceId\)/);
+ assert.match(source,/if \(!s\.is_package_main_item && s\.service_id === selectedServiceForSupplier\.service_id\)/);
+ assert.equal((source.match(/selectedServices\.some\(s => !s\.is_package_main_item && s\.service_id === service(?:\.id|Id)\)/g)||[]).length,3);
+ const save=fs.readFileSync('src/components/events/EventForm.jsx','utf8');
+ assert.match(save,/const created = await EventService\.create\(data\);[\s\S]*tempIdMap\[pkgItem\.id\] = created\.id/);
+ assert.match(save,/parentId = tempIdMap\[parentId\]/);
+ assert.match(save,/parent_package_event_service_id: serviceItem\.is_external \? null : parentId/);
+});
