@@ -108,6 +108,12 @@ test('real React supplier form in a nested modal: category details, selection, f
   await click(audio);
   await click(document.querySelector('button[aria-label="שירותים בקטגוריה Audio"]'));
   assert.match(document.querySelector('[role=region]').textContent,/Lighting.*Sound/);
+  await click(button('בחר קטגוריה קיימת'));
+  const travel=button('Travel');
+  await click(travel);
+  assert.ok(document.querySelector('button[aria-label="הסר קטגוריה Audio"]'),'supplier keeps its first category');
+  assert.ok(document.querySelector('button[aria-label="הסר קטגוריה Travel"]'),'supplier can still select multiple categories');
+  await click(document.querySelector('button[aria-label="הסר קטגוריה Travel"]'));
   await input('s_name','Synthetic Supplier');
   await input('s_phone','0501234567');
   await input('s_contact','Synthetic contact');

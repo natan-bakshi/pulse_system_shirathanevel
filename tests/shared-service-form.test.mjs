@@ -14,8 +14,9 @@ test('every service creation surface uses the original full service-management f
   assert.doesNotMatch(source,/\bService\.create\(/,file);
  }
  const form=read('src/components/services/ServiceFormDialog.jsx');
- for(const marker of ['<ReactQuill','<CategorySelector','<CatalogEnglishFields','default_min_suppliers','default_includes_vat','admin_notes','persistCatalogEnglish','refreshEventStatus','savingRef.current','savedRecordRef.current=record'])assert.ok(form.includes(marker),marker);
+ for(const marker of ['<ReactQuill','<SupplierCategorySelector','<CatalogEnglishFields','default_min_suppliers','default_includes_vat','admin_notes','persistCatalogEnglish','refreshEventStatus','savingRef.current','savedRecordRef.current=record'])assert.ok(form.includes(marker),marker);
  assert.equal((form.match(/base44\.entities\.Service\.create\(/g)||[]).length,1);
+ assert.match(form,/<SupplierCategorySelector[\s\S]*?multiple=\{false\}/);
  const manager=read(consumers[1]);
  assert.match(manager,/serviceCreateContext==='new-package'&&serviceFormDialog/);
  assert.match(manager,/serviceCreateContext==='event'&&serviceFormDialog/);
@@ -29,10 +30,16 @@ test('real nested package workflow: cancel preserves draft, create auto-selects,
  const {JSDOM}=require('jsdom'),esbuild=require('esbuild');
  const app=process.cwd(),file=path.join(app,'node_modules','.cache','pulse-tests','shared-service-form.cjs');
  fs.mkdirSync(path.dirname(file),{recursive:true});
- const calls={create:[],update:[],translation:0,submitted:0};
+ const calls={create:[],update:[],translation:0,submitted:0,categoryReads:0};
  globalThis.__serviceFormFakeApi={entities:{
-  Service:{create:async payload=>{calls.create.push(payload);return {id:'created-service',...payload};},
+  Service:{list:async(_sort,limit,skip)=>{calls.categoryReads++;assert.equal(limit,100);return skip===0?[
+    {id:'catalog-existing',service_name:'הגברה',category:'מוזיקה'},
+    {id:'catalog-extra',service_name:'קלידים',category:'מוזיקה'},
+    {id:'catalog-other',service_name:'בלונים',category:'אטרקציות'}
+  ]:[];},create:async payload=>{calls.create.push(payload);return {id:'created-service',...payload};},
    update:async(id,payload)=>{calls.update.push({id,payload});return {id,...payload};}},
+  AppSettings:{filter:async filter=>{calls.categoryReads++;assert.deepEqual(filter,{setting_key:'events_board_categories'});return [{setting_key:'events_board_categories',setting_value:'["מוזיקה","לוח ריק"]'}];}},
+  Supplier:{list:async(_sort,limit,skip,fields)=>{calls.categoryReads++;assert.deepEqual(fields,['id','categories']);return skip===0?[{id:'supplier-category',categories:['קטגוריית ספק בלבד']}]:[];}},
   ContentTranslation:{filter:async()=>[],create:async payload=>{calls.translation++;if(calls.translation===1)throw Error('Simulated translation failure');return {id:'fake-translation',...payload};}}
  }};
  await esbuild.build({
@@ -103,6 +110,32 @@ test('real nested package workflow: cancel preserves draft, create auto-selects,
   await input(name,'צילום');
   await input(service.querySelector('textarea[placeholder="תיאור מפורט של השירות"]'),'תיאור צילום');
   await input(service.querySelector('input[type=number]'),'250');
+  // Same disclosure UX as suppliers: board-only badge, full catalog
+  // (including a service absent from the parent event's inventory), and
+  // independent information click. Service category stays single-valued.
+  await React.act(async()=>{await pause(75);});
+  const beforeReads=calls.categoryReads;
+  const categoryButton=label=>[...service.querySelectorAll('button')].find(el=>el.textContent.trim()===label||el.textContent.trim()===label+'בלוח אירועים');
+  const infoButton=label=>service.querySelector('button[aria-label="שירותים בקטגוריה '+label+'"]');
+  await click(button(service,'בחר קטגוריה קיימת'));
+  const boardCategory=categoryButton('מוזיקה');
+  assert.ok(boardCategory);assert.match(boardCategory.textContent,/בלוח אירועים/);
+  assert.match(categoryButton('לוח ריק').textContent,/בלוח אירועים/);
+  assert.ok(categoryButton('קטגוריית ספק בלבד'),'supplier-only category is selectable');
+  await click(infoButton('מוזיקה'));
+  assert.match(service.querySelector('[role=region]').textContent,/הגברה.*קלידים/);
+  assert.ok(boardCategory.isConnected,'opening info does not pick a category');
+  await click(infoButton('לוח ריק'));
+  assert.match(service.querySelector('[role=region]').textContent,/אין שירותים בקטגוריה זו/);
+  await click(boardCategory);
+  assert.ok(infoButton('מוזיקה'));
+  await click(infoButton('מוזיקה'));
+  assert.match(service.querySelector('[role=region]').textContent,/הגברה.*קלידים/);
+  await click(button(service,'בחר קטגוריה קיימת'));
+  await click(categoryButton('אטרקציות'));
+  assert.equal(service.querySelector('button[aria-label="הסר קטגוריה מוזיקה"]'),null,'selected category was replaced');
+  assert.ok(service.querySelector('button[aria-label="הסר קטגוריה אטרקציות"]'));
+  assert.equal(calls.categoryReads,beforeReads,'information disclosure and selection do not fetch data');
   const cat=service.querySelector('input[placeholder="או הקלד קטגוריה חדשה"]');
   await input(cat,'צילום ואמנות');await click(cat.parentElement.querySelector('button'));
   await click(service.querySelector('button[role=switch]'));
