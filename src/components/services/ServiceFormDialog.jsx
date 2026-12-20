@@ -53,7 +53,7 @@ function ServiceFormDialogBody({editingService=null,services=[],onOpenChange,onS
   // already supplied by this screen immediately; refresh in the background.
   const {data:categoryServices,isLoading:catalogLoading,isError:catalogError}=useQuery({
     queryKey:['supplier-form-category-services'],
-    queryFn:()=>readCategoryInventory(base44.entities.Service),
+    queryFn:()=>readCategoryInventory(base44.entities.Service,['id','service_name','category']),
     staleTime:0
   });
   const {data:boardSettings,isLoading:boardSettingsLoading,isError:boardSettingsError}=useQuery({
@@ -103,7 +103,13 @@ function ServiceFormDialogBody({editingService=null,services=[],onOpenChange,onS
         : [...current,record];
     };
     queryClient.setQueryData(['services'],updateCatalog);
-    queryClient.setQueryData(['supplier-form-category-services'],updateCatalog);
+    queryClient.setQueryData(['supplier-form-category-services'],current=>{
+      if(!Array.isArray(current))return current;
+      const details={id:record.id,service_name:record.service_name,category:record.category};
+      return current.some(row=>row.id===record.id)
+        ?current.map(row=>row.id===record.id?details:row)
+        :[...current,details];
+    });
   };
   const handleSave=async()=>{
     if(savingRef.current||!formData.service_name.trim()||englishLoading&&englishTouched.length)return;

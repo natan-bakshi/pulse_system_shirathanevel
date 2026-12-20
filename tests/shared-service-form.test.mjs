@@ -32,7 +32,7 @@ test('real nested package workflow: cancel preserves draft, create auto-selects,
  fs.mkdirSync(path.dirname(file),{recursive:true});
  const calls={create:[],update:[],translation:0,submitted:0,categoryReads:0};
  globalThis.__serviceFormFakeApi={entities:{
-  Service:{list:async(_sort,limit,skip)=>{calls.categoryReads++;assert.equal(limit,100);return skip===0?[
+  Service:{list:async(_sort,limit,skip,fields)=>{calls.categoryReads++;assert.equal(limit,100);assert.deepEqual(fields,['id','service_name','category']);return skip===0?[
     {id:'catalog-existing',service_name:'הגברה',category:'מוזיקה'},
     {id:'catalog-extra',service_name:'קלידים',category:'מוזיקה'},
     {id:'catalog-other',service_name:'בלונים',category:'אטרקציות'}

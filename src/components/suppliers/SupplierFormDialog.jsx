@@ -32,7 +32,7 @@ function SupplierFormDialogBody({onOpenChange,editingSupplier=null,suppliers=[],
   // and service ordering/filtering remain untouched.
   const {data:services=[],isLoading:catalogLoading,isError:catalogError}=useQuery({
     queryKey:['supplier-form-category-services'],
-    queryFn:()=>readCategoryInventory(base44.entities.Service),
+    queryFn:()=>readCategoryInventory(base44.entities.Service,['id','service_name','category']),
     staleTime:0
   });
   const {data:settings=[],isError:boardSettingsError}=useQuery({
