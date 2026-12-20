@@ -90,6 +90,7 @@ test('real React event dialog selects catalog without any event service, searche
   Object.defineProperty(globalThis,key,{value:dom.window[key],configurable:true,writable:true});
  }
  globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+ globalThis.ResizeObserver=class {observe(){} unobserve(){} disconnect(){}};
  if(!globalThis.PointerEvent)globalThis.PointerEvent=dom.window.MouseEvent;
  for(const [name,fn] of Object.entries({scrollIntoView(){},hasPointerCapture(){return false;},setPointerCapture(){},releasePointerCapture(){}}))if(!HTMLElement.prototype[name])HTMLElement.prototype[name]=fn;
  const React=require('react'),{createRoot}=require('react-dom/client');
