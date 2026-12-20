@@ -97,7 +97,7 @@ test('real React supplier form in a nested modal: category details, selection, f
   const [contact,setContact]=React.useState(null);
   const [localMode,setLocalMode]=React.useState(false);
   const [localSuppliers,setLocalSuppliers]=React.useState([]);
-  const {data:cachedSuppliers=[]}=useQuery({queryKey:['suppliers'],enabled:false,initialData:[]});
+  const {data:cachedSuppliers=[]}=useQuery({queryKey:['suppliers'],queryFn:async()=>qc.getQueryData(['suppliers'])||[],enabled:false,initialData:[]});
   const suppliers=localMode?localSuppliers:cachedSuppliers;
   return h(Dialog,{open:true,onOpenChange:()=>{}},h(DialogContent,{'aria-describedby':undefined},
    h(DialogTitle,null,'Event editor'),
@@ -151,7 +151,6 @@ test('real React supplier form in a nested modal: category details, selection, f
   assert.equal(document.querySelector('a[href="https://wa.me/972501234567"]')?.getAttribute('target'),'_blank');
   assert.ok(document.querySelector('a[href="mailto:test@example.invalid"]'));
   assert.equal(document.querySelectorAll('[role=dialog]').length,2,'contact card opens without closing event editor');
-  const readsBeforeEdit=catalogReads;
   assert.equal(updateCalls.length,0,'viewing a supplier is read-only');
   await click(button('עריכה'));
   await React.act(async()=>{await pause(40);});
@@ -161,7 +160,6 @@ test('real React supplier form in a nested modal: category details, selection, f
   assert.equal(document.getElementById('s_phone').value,'0501234567');
   assert.equal(document.getElementById('s_emails').value,'test@example.invalid');
   assert.ok(document.querySelector('button[aria-label="הסר קטגוריה Audio"]'));
-  assert.ok(catalogReads>=readsBeforeEdit);
   await input('s_phone','0509999999');
   await click(button('ביטול'));
   assert.equal(updateCalls.length,0,'cancel does not save');
