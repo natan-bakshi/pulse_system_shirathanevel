@@ -18,6 +18,7 @@ export const closingText = {
     doneTitle:'All set. Your event is confirmed',doneDescription:'The agreement is signed and all closing requirements are complete.',doneWhat:'Completed steps',doneSigned:'Agreement signed',doneCard:'Card verified',doneDeposit:'Deposit paid',pdf:'Open signed copy',complete:'Almost there — a few more steps',completeDescription:'Only the steps agreed for your event remain. You can complete them at your own pace.',stepSigned:'Sign the agreement',stepCard:'Provide a card as security only',stepDeposit:'Pay the deposit',done:'Complete',pending:'Pending',cardButton:'Provide security card on secure page',depositButton:'Pay deposit on secure page',notClosed:'All agreement requirements are complete, but the event has not yet been confirmed in the system. Contact the administrator.',refresh:'Refresh status'
   }
 };
+export const exceptionalChargesEnabled=snapshot=>snapshot?.exceptional_enabled!==false&&snapshot?.require_token!==false;
 export function localizedSnapshot(snapshot, lang) {
   const version = snapshot?.translations?.[lang];
   return version ? {...snapshot,...version,quote_summary:{...snapshot.quote_summary,...version.quote_summary,pricing_note:version.pricing_note??version.quote_summary?.pricing_note??snapshot.quote_summary?.pricing_note}} : snapshot;

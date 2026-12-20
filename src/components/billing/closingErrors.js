@@ -1,6 +1,7 @@
 // Friendly, purpose-specific public validation messages. Never soften the
 // signed agreement or turn an uncertain payment/send state into a retry prompt.
 const errors={
+ 'יש להסיר את האזכור לחיוב חריג מהנוסח המותאם לפני שמירת הסכם ללא הרשאה זו.':'Remove the exceptional-charge reference from the customized wording before saving an agreement without that authorization.',
  'הקישור אינו זמין או בוטל':'This link is no longer available. Please ask the office for a new one.',
  'הקישור פג תוקף או שנדרש אימות מחדש':'The link has expired or needs a new verification. The office can help.',
  'מכסת האימות מוצתה. יש לבקש קישור חדש מהמנהל.':'For your security, the verification limit was reached. Please ask the office for a new link.',

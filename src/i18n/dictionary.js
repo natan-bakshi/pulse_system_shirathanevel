@@ -598,6 +598,7 @@ export const interfaceLabels = Object.freeze({
   "יצורף PDF מההיסטוריה: ": "PDF from quotation history will be attached: ",
   "תקרת חיוב רגיל": "Regular charge limit",
   "תקרת חיוב חריג": "Exceptional charge limit",
+  "כלול הרשאה לחיוב מקרי קצה (200% כברירת מחדל)": "Include exceptional-charge authorization (200% by default)",
   "הודעה מקדימה והמתנה של ": "Advance notice and a waiting period of ",
   " ימים לפחות": " days at least",
   "תשלום נוסף": "Additional payment",
