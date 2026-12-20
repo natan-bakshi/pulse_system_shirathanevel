@@ -452,6 +452,7 @@ export default Deno.serve(async req => {
       const {a,milestones,notices}=await chargeContext(client,event,customer);
       return Response.json({agreementId:a.id,hash:a.content_hash,version:a.version,signedAt:a.signed_at,name:a.signature.name,snapshot:a.snapshot,milestones,notices});
     }
+    // The shared authorization rejects notices when the signed snapshot opts out of exceptional charges.
     if (action === "charge_notice") return Response.json(await createChargeNotice(client,event,customer,body,user));
     if (action === "quote" || action === "charge") {
       if (action === "charge" && text(body.requestKey)) {

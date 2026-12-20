@@ -82,6 +82,7 @@ export default async function(req) {
       }
     }
 
+    // The agreement lifecycle renders reminders against the signed authorization scope.
     const agreements=await processAgreementMilestones(base44.asServiceRole,config);
     return Response.json({...result,agreements});
   } catch (error) {
