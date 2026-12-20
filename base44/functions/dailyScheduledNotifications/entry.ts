@@ -1,3 +1,4 @@
+import { sendOneSignalOrDefer } from '../../shared/outboundDelivery.ts';
 import { getClientContacts } from '../../shared/eventFields.js';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.25';
 import { formatEventContacts } from '../../shared/eventContacts.ts';
@@ -1135,18 +1136,13 @@ Deno.serve(async (req) => {
                         data: { link: pushLink, delayed: true }
                     };
                     
-                    const response = await fetch('https://onesignal.com/api/v1/notifications', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Authorization': `Basic ${ONESIGNAL_API_KEY}`
-                        },
-                        body: JSON.stringify(oneSignalPayload)
-                    });
+                    const response = await sendOneSignalOrDefer(base44, oneSignalPayload, group.notificationRecordIds);
                     
                     const result = await response.json();
                     
-                    if (result.id && result.recipients > 0) {
+                    if (result.scheduled) {
+                        for(const nId of group.notificationRecordIds) await base44.asServiceRole.entities.InAppNotification.update(nId,{push_scheduled_for:result.scheduled_for});
+                    } else if (result.id && result.recipients > 0) {
                         results.pending_push_sent += result.recipients;
                         
                         // Update InApp records

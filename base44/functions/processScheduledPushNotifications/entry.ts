@@ -1,3 +1,4 @@
+import { sendOneSignalOrDefer, drainDeferredOutbound } from '../../shared/outboundDelivery.ts';
 import { loadEventReadiness,readAll } from '../../shared/eventReadiness.ts';
 import {eventReminderWhatsAppKey} from '../../shared/whatsappBusinessKeys.ts';
 import {ownerHeldReminderIncident} from '../../shared/eventReminderIncidentHold.ts';
@@ -26,6 +27,7 @@ Deno.serve(async (req) => {
         }
         
         console.log('[ScheduledPush] Processing pending push notifications...');
+        try { await drainDeferredOutbound(base44); } catch { console.error('[ScheduledPush] Deferred outbound queue processing failed'); }
         
         const now = new Date().toISOString();
         
@@ -257,14 +259,7 @@ Deno.serve(async (req) => {
                 
                 let pushResponse;
                 try {
-                    pushResponse = await fetch('https://onesignal.com/api/v1/notifications', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Authorization': `Basic ${ONESIGNAL_API_KEY}`
-                        },
-                        body: JSON.stringify(oneSignalPayload)
-                    });
+                    pushResponse = await sendOneSignalOrDefer(base44, oneSignalPayload, pending.in_app_notification_id ? [pending.in_app_notification_id] : []);
                 } catch (netErr) {
                     // שגיאת רשת - לא מסמנים כנשלח, נשמר לניסיון חוזר.
                     console.error(`[ScheduledPush] Push transport failure for ${pending.id} (will retry)`);
@@ -284,7 +279,9 @@ Deno.serve(async (req) => {
                 // כשל סופי (אין נמען) - לא מסמנים push_sent אך גם לא מנסים שוב.
                 remainingPush = false;
 
-                if (pushResult?.id && pushResult?.recipients > 0) {
+                if (pushResult?.scheduled) {
+                    if(pending.in_app_notification_id)await base44.asServiceRole.entities.InAppNotification.update(pending.in_app_notification_id,{push_scheduled_for:pushResult.scheduled_for});
+                } else if (pushResult?.id && pushResult?.recipients > 0) {
                     if (pending.in_app_notification_id) {
                         try {
                             await base44.asServiceRole.entities.InAppNotification.update(pending.in_app_notification_id, {
@@ -583,18 +580,14 @@ async function processEventReminderFanout(base44, pending, oneSignalAppId, oneSi
             try {
                 let pushLink = '';
                 if (group.link) pushLink = group.link.startsWith('http') ? group.link : `${FORCED_BASE_URL}${group.link.startsWith('/') ? group.link : '/' + group.link}`;
-                const resp = await fetch('https://onesignal.com/api/v1/notifications', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'Authorization': `Basic ${oneSignalApiKey}` },
-                    body: JSON.stringify({
+                const resp = await sendOneSignalOrDefer(base44, {
                         app_id: oneSignalAppId,
                         include_subscription_ids: group.subscriptionIds,
                         contents: { en: group.message, he: group.message },
                         headings: { en: group.title, he: group.title },
                         url: pushLink || undefined,
                         data: { link: pushLink, delayed: true }
-                    })
-                });
+                    });
                 const r = await resp.json();
                 if (r.id && r.recipients > 0) result.sent += r.recipients;
             } catch (e) {

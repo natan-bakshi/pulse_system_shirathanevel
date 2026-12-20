@@ -1,3 +1,4 @@
+import { deferOutboundIfRestricted } from '../../shared/outboundDelivery.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.7.0';
 import { getApps, initializeApp, cert, getApp } from 'npm:firebase-admin@12.0.0/app';
 import { getMessaging } from 'npm:firebase-admin@12.0.0/messaging';
@@ -94,6 +95,13 @@ Deno.serve(async (req) => {
       }), { status: 200, headers: { "Content-Type": "application/json" } });
     }
 
+    const deferred = await deferOutboundIfRestricted(base44,'firebase',{userIds:usersWithTokens.map(u=>u.id),title,body,data});
+    if(deferred) return new Response(JSON.stringify({
+      success:whatsappSummary.failed===0,partial_failure:whatsappSummary.failed>0,
+      manual_review_required:whatsappSummary.failed>0,
+      push:{successCount:0,failureCount:0,...deferred},whatsapp:whatsappSummary
+    }),{status:200,headers:{"Content-Type":"application/json"}});
+    
     // Firebase is NOT a prerequisite for WhatsApp. Initialize it only if
     // real Push tokens exist. A missing/expired FCM configuration must never
     // prevent an independent WhatsApp Outbox enqueue or hide its result.

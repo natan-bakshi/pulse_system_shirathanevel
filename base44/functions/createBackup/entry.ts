@@ -1,3 +1,4 @@
+import { sendEmailOrDefer } from '../../shared/outboundDelivery.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.31';
 
 const BACKUP_FORMAT_VERSION = 2;
@@ -285,7 +286,7 @@ Deno.serve(async (req) => {
 
         // שלב 9: שליחת התראה על הצלחה
         try {
-            await base44.integrations.Core.SendEmail({
+            await sendEmailOrDefer(base44, {
                 to: user.email,
                 subject: `גיבוי הושלם בהצלחה - ${backupTimestamp}`,
                 body: `

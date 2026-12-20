@@ -1,3 +1,4 @@
+import { sendEmailOrDefer } from '../../shared/outboundDelivery.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.21';
 
 Deno.serve(async (req) => {
@@ -150,7 +151,7 @@ Deno.serve(async (req) => {
 
         // שליחת מייל עדכון למנהל
         try {
-            await base44.asServiceRole.integrations.Core.SendEmail({
+            await sendEmailOrDefer(base44, {
                 to: 'natib8000@gmail.com',
                 subject: `גיבוי יומי אוטומטי ל-Google Sheets הושלם`,
                 body: `

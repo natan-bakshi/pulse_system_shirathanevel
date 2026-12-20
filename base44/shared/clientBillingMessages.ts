@@ -1,3 +1,4 @@
+import { sendEmailOrDefer } from './outboundDelivery.ts';
 // הודעות אוטומטיות ללקוח בעקבות תשלום: אישור תשלום עם קישור לקבלה,
 // ותזכורת לפני תפוגת דרישת תשלום שנשלחה בקישור. תומך בעברית ובאנגלית.
 import { sendWhatsAppText } from "./whatsappSend.ts";
@@ -49,7 +50,7 @@ export async function sendClientMessage(base44, { phone, email, subject, body, b
     }
   }
   if (!channels.length && email) {
-    await base44.asServiceRole.integrations.Core.SendEmail({ to: email, subject, body: body.replaceAll("\n", "<br>"), from_name: businessName });
+    await sendEmailOrDefer(base44, { to: email, subject, body: body.replaceAll("\n", "<br>"), from_name: businessName });
     channels.push("email");
   }
   if(!channels.length)throw new Error('Neither WhatsApp nor email accepted the billing notification');

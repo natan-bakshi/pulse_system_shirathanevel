@@ -1,3 +1,4 @@
+import { sendEmailOrDefer } from '../../shared/outboundDelivery.ts';
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.44";
 import { sendWhatsAppText } from "../../shared/whatsappSend.ts";
 import {whatsappEnqueueReceiptState,isWhatsAppEnqueueConfirmed} from "../../shared/whatsappReceipt.ts";
@@ -40,8 +41,8 @@ export default async function(req) {
     for (const target of targets) {
       try {
         if (channel === "email") {
-          await base44.asServiceRole.integrations.Core.SendEmail({ to: target, subject: title, body, from_name: fromName });
-          sent++;
+          const emailReceipt=await sendEmailOrDefer(base44, { to: target, subject: title, body, from_name: fromName });
+          if(emailReceipt?.scheduled)queued++;else sent++;
         } else {
           const receipt=await sendWhatsAppText(target, body, base44, {sourceType:'financial_document'});
           const state=whatsappEnqueueReceiptState(receipt);

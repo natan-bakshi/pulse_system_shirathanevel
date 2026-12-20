@@ -1,3 +1,4 @@
+import { sendOneSignalOrDefer } from './outboundDelivery.ts';
 import { getEventContacts } from './eventFields.js';
 // ליבת יצירת ההתראות - מודול backend פנימי בלבד (לא endpoint ציבורי).
 // נקרא ישירות מפונקציות ה-backend, ומ-endpoint ה-HTTP המאומת createNotification.
@@ -219,18 +220,14 @@ export async function createNotificationCore(base44, payload, options = {}) {
                 data: { notification_id: notificationRecordId, link: pushLink }
             };
 
-            const response = await fetch('https://onesignal.com/api/v1/notifications', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Basic ${Deno.env.get('ONESIGNAL_API_KEY')}`
-                },
-                body: JSON.stringify(oneSignalPayload)
-            });
+            const response = await sendOneSignalOrDefer(base44, oneSignalPayload, [notificationRecordId]);
 
             const result = await response.json();
 
-            if (result.id && result.recipients > 0) {
+            if(result.scheduled){
+                await base44.asServiceRole.entities.InAppNotification.update(notificationRecordId,{push_scheduled_for:result.scheduled_for});
+                pushResult={sent:false,scheduled:true};
+            } else if (result.id && result.recipients > 0) {
                 await base44.asServiceRole.entities.InAppNotification.update(notificationRecordId, { push_sent: true });
                 pushResult = { sent: true, scheduled: false, recipients: result.recipients };
             } else {

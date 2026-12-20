@@ -1,3 +1,4 @@
+import { sendEmailOrDefer } from '../../shared/outboundDelivery.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.21';
 
 const MAX_BACKUPS = 30;
@@ -182,7 +183,7 @@ Deno.serve(async (req) => {
 
         // שלב 9: שליחת התראה על הצלחה
         try {
-            await base44.asServiceRole.integrations.Core.SendEmail({
+            await sendEmailOrDefer(base44, {
                 to: SYSTEM_CREATOR_EMAIL,
                 subject: `גיבוי אוטומטי הושלם - ${backupTimestamp}`,
                 body: `

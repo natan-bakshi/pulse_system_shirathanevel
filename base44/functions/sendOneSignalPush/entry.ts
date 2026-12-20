@@ -1,3 +1,4 @@
+import { sendOneSignalOrDefer } from '../../shared/outboundDelivery.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.6';
 
 const ONESIGNAL_APP_ID = Deno.env.get('ONESIGNAL_APP_ID');
@@ -94,19 +95,13 @@ Deno.serve(async (req) => {
         
         console.log(`[OneSignal] Sending to ${subscriptionIds.length} subscriptions`);
         
-        const response = await fetch('https://onesignal.com/api/v1/notifications', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Basic ${ONESIGNAL_API_KEY}`
-            },
-            body: JSON.stringify(oneSignalPayload)
-        });
+        const response = await sendOneSignalOrDefer(base44, oneSignalPayload);
         
         const result = await response.json();
         
         console.log(`[OneSignal] Response:`, JSON.stringify(result));
         
+        if (result.scheduled) return Response.json({success:true,...result,recipients:0,skipped:skippedUsers});
         if (result.id) {
             console.log(`[OneSignal] Push completed. Recipients: ${result.recipients || 0}`);
             return Response.json({

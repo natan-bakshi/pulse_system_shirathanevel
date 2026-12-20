@@ -1,3 +1,4 @@
+import { sendEmailOrDefer } from '../../shared/outboundDelivery.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.6';
 
 Deno.serve(async (req) => {
@@ -167,7 +168,7 @@ Deno.serve(async (req) => {
         const spreadsheetUrl = `https://docs.google.com/spreadsheets/d/${spreadsheetId}`;
         
         try {
-            await base44.integrations.Core.SendEmail({
+            await sendEmailOrDefer(base44, {
                 to: user.email,
                 subject: `גיבוי לוח אירועים ל-Google Sheets הושלם`,
                 body: `

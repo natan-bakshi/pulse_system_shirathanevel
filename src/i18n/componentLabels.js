@@ -892,6 +892,8 @@ export const componentLabels=Object.freeze({
   "עד שעה:": "Until:",
   "התראות יושהו בין השעות": "Notifications Will Be Paused Between",
   "(שעון ישראל)": "(Israel Time)",
+  "לא לשלוח בשבת ובחג": "Do not send on Shabbat or Yom Tov",
+  "כל ההודעות מושהות עד צאת שבת או חג לפי שעון ירושלים. ההגדרה חלה על כולם.": "All messages are deferred until Shabbat or Yom Tov ends (Jerusalem time). This applies to everyone.",
   "לא לשלוח בשבת": "Do Not Send on Shabbat",
   "התראות שנוצרות בשבת יישלחו במוצאי שבת.": "Notifications Created on Shabbat Will Be Sent After Shabbat Ends.",
   "מחק חשבון": "Delete Account",

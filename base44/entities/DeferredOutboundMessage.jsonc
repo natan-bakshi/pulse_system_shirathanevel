@@ -1,0 +1,57 @@
+{
+  "name": "DeferredOutboundMessage",
+  "type": "object",
+  "properties": {
+    "channel": {
+      "type": "string",
+      "enum": [
+        "email",
+        "onesignal",
+        "firebase"
+      ]
+    },
+    "payload_json": {
+      "type": "string"
+    },
+    "mirror_ids_json": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "sending",
+        "accepted",
+        "delegated",
+        "failed",
+        "unknown",
+        "expired"
+      ]
+    },
+    "available_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "expires_at": {
+      "type": "string"
+    },
+    "claimed_at": {
+      "type": "string"
+    },
+    "last_error": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "channel",
+    "payload_json",
+    "status",
+    "available_at"
+  ],
+  "rls": {
+    "read": false,
+    "create": false,
+    "update": false,
+    "delete": false
+  }
+}

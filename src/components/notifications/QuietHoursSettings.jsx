@@ -13,7 +13,6 @@ export default function QuietHoursSettings({
   quietStart,
   quietEnd,
   quietEnabled,
-  respectShabbat,
   onChange
 }) {
   const {t: uiTranslate}=useLanguage();
@@ -67,14 +66,14 @@ export default function QuietHoursSettings({
 
       <div className="flex items-center justify-between gap-3 pt-2 border-t border-gray-100">
         <div>
-          <p className="text-sm font-medium">{uiTranslate("לא לשלוח בשבת")}</p>
+          <p className="text-sm font-medium">{uiTranslate("לא לשלוח בשבת ובחג")}</p>
           <p className="text-xs text-gray-500">
-            {uiTranslate("התראות שנוצרות בשבת יישלחו במוצאי שבת.")}
+            {uiTranslate("כל ההודעות מושהות עד צאת שבת או חג לפי שעון ירושלים. ההגדרה חלה על כולם.")}
           </p>
         </div>
         <Switch
-          checked={respectShabbat}
-          onCheckedChange={(checked) => onChange('respect_shabbat', checked)}
+          checked={true}
+          disabled
         />
       </div>
     </div>

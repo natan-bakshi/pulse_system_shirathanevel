@@ -1,3 +1,4 @@
+import { sendEmailOrDefer } from '../../shared/outboundDelivery.ts';
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.48";
 import { invoice4uErrors, invoice4uRequest, invoice4uToken } from "../../shared/invoice4uClient.ts";
 import { calculateEventBalance, calculateProcessingFee } from "../../shared/eventBilling.ts";
@@ -185,8 +186,8 @@ export default async function(req) {
             manualReviewVia.push('whatsapp');
           }
         }else{
-          await base44.asServiceRole.integrations.Core.SendEmail({ to: linkEmail, subject: docLanguage === 'en' ? `Your payment details — ${subject}` : `פרטי התשלום שלכם — ${subject}`, body: messageBody.replaceAll("\n", "<br>"), from_name: businessName });
-          sentVia.push('email');
+          const emailReceipt=await sendEmailOrDefer(base44, { to: linkEmail, subject: docLanguage === 'en' ? `Your payment details — ${subject}` : `פרטי התשלום שלכם — ${subject}`, body: messageBody.replaceAll("\n", "<br>"), from_name: businessName }, {expiresAt:expiresAt||''});
+          if(emailReceipt?.scheduled)queuedVia.push('email');else sentVia.push('email');
         }
       } catch (sendError) {
         if(channel==='whatsapp' && !(sendError?.errorCode===400 && sendError?.deliveryUncertain===false)){
