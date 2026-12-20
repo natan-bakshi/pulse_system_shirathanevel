@@ -101,7 +101,7 @@ Deno.serve(async (req) => {
       manual_review_required:whatsappSummary.failed>0,
       push:{successCount:0,failureCount:0,...deferred},whatsapp:whatsappSummary
     }),{status:200,headers:{"Content-Type":"application/json"}});
-    
+
     // Firebase is NOT a prerequisite for WhatsApp. Initialize it only if
     // real Push tokens exist. A missing/expired FCM configuration must never
     // prevent an independent WhatsApp Outbox enqueue or hide its result.
