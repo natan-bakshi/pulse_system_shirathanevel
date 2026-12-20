@@ -70,7 +70,7 @@ test('real React supplier form in a nested modal: category details, selection, f
   }}]
  });
  const dom=new JSDOM('<html><body><div id="root"></div></body></html>',{url:'https://test.pulse.local',pretendToBeVisual:true});
- for(const key of ['window','document','navigator','HTMLElement','Element','Node','ShadowRoot','MutationObserver','getComputedStyle','requestAnimationFrame','cancelAnimationFrame','Event','CustomEvent','MouseEvent','KeyboardEvent','DOMRect','EventTarget','NodeFilter','HTMLInputElement','HTMLButtonElement','HTMLSelectElement','HTMLTextAreaElement','SVGElement','File','FileReader']){
+ for(const key of ['window','document','navigator','HTMLElement','Element','Node','DocumentFragment','ShadowRoot','MutationObserver','getComputedStyle','requestAnimationFrame','cancelAnimationFrame','Event','CustomEvent','MouseEvent','KeyboardEvent','DOMRect','EventTarget','NodeFilter','HTMLInputElement','HTMLButtonElement','HTMLSelectElement','HTMLTextAreaElement','SVGElement','File','FileReader']){
   Object.defineProperty(globalThis,key,{value:dom.window[key],configurable:true,writable:true});
  }
  globalThis.IS_REACT_ACT_ENVIRONMENT=true;
