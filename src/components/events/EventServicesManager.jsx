@@ -22,6 +22,7 @@ import { prioritizeSuppliers } from '@/lib/supplierPrioritization';
 import { DEFAULT_EVENT_FIELDS, getField } from '@/lib/eventFields';
 import SectionTitleEditor from '@/components/events/SectionTitleEditor';
 import AddServiceToPackageDraftDialog from '@/components/events/AddServiceToPackageDraftDialog';
+import { packageDraftOptions, buildNewEventPackageDraft } from '@/lib/newEventPackageDraft';
 import {useLanguage} from '@/i18n/LanguageProvider';
 
 export default function EventServicesManager({
@@ -371,36 +372,31 @@ export default function EventServicesManager({
     setSupplierSearchTerm("");
   };
 
+  // Only build/filter the already loaded catalog while this dialog is open.
+  const newPackageOptions = useMemo(() => showPackageDialog
+    ? packageDraftOptions(allServices, selectedServices)
+    : [], [showPackageDialog, allServices, selectedServices]);
+  const filteredNewPackageOptions = useMemo(() => {
+    const search = packageServiceSearchTerm.trim().toLowerCase();
+    return newPackageOptions.filter(option => option.name.toLowerCase().includes(search));
+  }, [newPackageOptions, packageServiceSearchTerm]);
+  const selectedNewPackageIds = useMemo(() => new Set(packageForm.selectedServices), [packageForm.selectedServices]);
+  const newPackageSelectedCount = useMemo(() => newPackageOptions.filter(option => selectedNewPackageIds.has(option.id)).length,
+    [newPackageOptions, selectedNewPackageIds]);
+
   const handleCreatePackage = () => {
-    if (!packageForm.package_name) {
+    if (!packageForm.package_name.trim()) {
       alert(uiTranslate("יש למלא שם חבילה"));
       return;
     }
 
-    if (packageForm.selectedServices.length === 0) {
+    const packageId = `temp_pkg_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
+    const updatedServices = buildNewEventPackageDraft(selectedServices, newPackageOptions, packageForm, packageId);
+    if (!updatedServices) {
       alert(uiTranslate("יש לבחור לפחות שירות אחד"));
       return;
     }
-
-    const packageId = `pkg_${Date.now()}`;
-    const packagePrice = parseFloat(packageForm.package_price) || 0;
-
-    const updatedServices = selectedServices.map(s => {
-      if (packageForm.selectedServices.includes(s.service_id)) {
-        return {
-          ...s,
-          package_id: packageId,
-          package_name: packageForm.package_name,
-          package_price: packagePrice,
-          package_includes_vat: packageForm.package_includes_vat,
-          package_description: packageForm.package_description
-        };
-      }
-      return s;
-    });
-
     onServicesChange(updatedServices);
-    
     setPackageForm({
       package_name: '',
       package_description: '',
@@ -408,6 +404,7 @@ export default function EventServicesManager({
       package_includes_vat: false,
       selectedServices: []
     });
+    setPackageServiceSearchTerm("");
     setShowPackageDialog(false);
   };
 
@@ -1569,7 +1566,7 @@ export default function EventServicesManager({
                 {uiTranslate("צור חבילה")}
               </Button>
             </TooltipTrigger>
-            <TooltipContent>{uiTranslate("צור חבילה חדשה ריקה")}</TooltipContent>
+            <TooltipContent>{uiTranslate("צור חבילה חדשה עם שירותים מהמאגר")}</TooltipContent>
           </Tooltip>
         </TooltipProvider>
       </div>
@@ -2007,7 +2004,10 @@ export default function EventServicesManager({
               </div>
             </div>
             <div>
-              <Label>{uiTranslate("בחר שירותים")}</Label>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <Label>{uiTranslate("בחר שירותים")}</Label>
+                {newPackageSelectedCount > 0 && <span className="text-xs text-gray-500">{newPackageSelectedCount} {uiTranslate("שירותים נבחרים")}</span>}
+              </div>
               <div className="relative mb-2">
                 <Search className="absolute right-3 top-2.5 h-4 w-4 text-gray-400" />
                 <Input
@@ -2018,42 +2018,32 @@ export default function EventServicesManager({
                 />
               </div>
               <div className="space-y-2 max-h-48 overflow-y-auto overscroll-y-contain touch-pan-y border rounded p-2">
-                {selectedServices.filter(s => !s.package_id).filter(s => {
-                    const serviceDetails = allServices.find(s2 => s2.id === s.service_id);
-                    const name = s.service_name || serviceDetails?.service_name || '';
-                    return name.toLowerCase().includes(packageServiceSearchTerm.toLowerCase());
-                }).map(service => {
-                  const serviceDetails = allServices.find(s2 => s2.id === service.service_id);
-                  return (
-                    <div key={service.service_id} className="flex items-center gap-2">
-                      <Checkbox
-                        checked={packageForm.selectedServices.includes(service.service_id)}
-                        onCheckedChange={(checked) => {
-                          if (checked) {
-                            setPackageForm({ ...packageForm, selectedServices: [...packageForm.selectedServices, service.service_id] });
-                          } else {
-                            setPackageForm({ ...packageForm, selectedServices: packageForm.selectedServices.filter(id => id !== service.service_id) });
-                          }
-                          setPackageServiceSearchTerm("");
-                        }}
-                      />
-                      <Label>{service.service_name || serviceDetails?.service_name || 'שירות'}</Label>
-                    </div>
-                  );
-                })}
-                {selectedServices.filter(s => !s.package_id).filter(s => {
-                    const serviceDetails = allServices.find(s2 => s2.id === s.service_id);
-                    const name = s.service_name || serviceDetails?.service_name || '';
-                    return name.toLowerCase().includes(packageServiceSearchTerm.toLowerCase());
-                }).length === 0 && (
-                    <div className="text-center text-gray-500 text-sm py-2">{uiTranslate("לא נמצאו שירותים")}</div>
-                )}
+                {filteredNewPackageOptions.length === 0 ? (
+                  <div className="text-center text-gray-500 text-sm py-2">{uiTranslate("לא נמצאו שירותים")}</div>
+                ) : filteredNewPackageOptions.map(option => (
+                  <div key={option.id} className="flex items-center gap-2">
+                    <Checkbox
+                      id={`new-package-service-${option.id}`}
+                      checked={selectedNewPackageIds.has(option.id)}
+                      onCheckedChange={(checked) => {
+                        setPackageForm(prev => ({
+                          ...prev,
+                          selectedServices: checked
+                            ? [...new Set([...prev.selectedServices, option.id])]
+                            : prev.selectedServices.filter(id => id !== option.id)
+                        }));
+                        setPackageServiceSearchTerm("");
+                      }}
+                    />
+                    <Label htmlFor={`new-package-service-${option.id}`} className="flex-1 py-1 cursor-pointer">{option.name || uiTranslate("שירות")}</Label>
+                  </div>
+                ))}
               </div>
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setShowPackageDialog(false)}>{uiTranslate("ביטול")}</Button>
-            <Button onClick={handleCreatePackage}>{uiTranslate("צור חבילה")}</Button>
+            <Button type="button" variant="outline" onClick={() => setShowPackageDialog(false)}>{uiTranslate("ביטול")}</Button>
+            <Button type="button" onClick={handleCreatePackage} disabled={newPackageSelectedCount === 0 || !packageForm.package_name.trim()}>{uiTranslate("צור חבילה")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

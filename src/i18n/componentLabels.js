@@ -57,6 +57,7 @@ export const componentLabels=Object.freeze({
   "הוסף חבילה מוכנה מראש מהמאגר": "Add a Predefined Package from the Catalog",
   "צור חבילה": "Create Package",
   "צור חבילה חדשה ריקה": "Create Empty Package",
+  "צור חבילה חדשה עם שירותים מהמאגר": "Create a New Package from Catalog Services",
   "לא כלול בסיכום הכספי": "Not Included in Financial Summary",
   "שיבוץ ספקים": "Supplier Assignments",
   "דחה בעבר": "Declined Previously",
