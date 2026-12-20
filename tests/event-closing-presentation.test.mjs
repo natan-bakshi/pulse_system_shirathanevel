@@ -102,9 +102,9 @@ test("regular-only agreement shows regular cap and milestones but no exceptional
  for(const language of ["he","en"]){
   const render=snapshot=>renderToStaticMarkup(globalThis.__React.createElement(AgreementView,{snapshot,language}));
   const enabled=render(base),disabled=render({...base,exceptional_enabled:false});
-  assert.match(enabled,/חיוב חריג|Exceptional charge limit/);
-  assert.match(disabled,/תקרת חיוב רגיל|Regular charge limit/);
-  assert.doesNotMatch(disabled,/חיוב חריג|exceptional charge|1,000/i);
+  assert.match(enabled,/חיובים? חריג(?:ים)?|Exceptional charge limit/);
+  assert.match(disabled,/תקרת חיובים? רגיל(?:ים)?|Regular charge limit/);
+  assert.doesNotMatch(disabled,/חיובים? חריג(?:ים)?|exceptional charge|1,000/i);
   assert.match(disabled,/Payment/);
  }
 });

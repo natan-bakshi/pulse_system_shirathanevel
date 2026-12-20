@@ -93,7 +93,7 @@ export default function EventClosingPanel({event,onChanged}){
    return {...d,translations,form_language:language,terms:next.terms,clauses:next.clauses,
     quote:next.quote_text,quote_summary:next.quote_summary,quote_file:next.quote_file,
     bank_details:next.bank_details,
-    milestones:next.milestones.map((m,i)=>({...d.milestones[i],label:m.label}))};
+    milestones:d.milestones.map((m,i)=>({...m,label:next.milestones[i]?.label||m.label}))};
  };
  const changeFormLanguage=language=>setDraft(d=>withFormLanguage(d,language));
  const change=(key,value)=>setDraft(d=>{
