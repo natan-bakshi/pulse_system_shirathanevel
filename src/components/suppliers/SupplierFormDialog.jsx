@@ -93,7 +93,7 @@ function SupplierFormDialogBody({onOpenChange,editingSupplier=null,suppliers=[],
   };
   const guardDismiss=event=>{if(lockDismiss||savingRef.current)event.preventDefault();};
   return <Dialog open={true} onOpenChange={next=>{if(!savingRef.current)onOpenChange(next);}}>
-    <DialogContent dir={dir} className="max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-y-contain"
+    <DialogContent aria-describedby={undefined} dir={dir} className="max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-y-contain"
       onInteractOutside={guardDismiss} onPointerDownOutside={guardDismiss} onEscapeKeyDown={guardDismiss}>
       <DialogHeader><DialogTitle>{t(editingSupplier?'ערוך ספק':'הוסף ספק')}</DialogTitle></DialogHeader>
           <div className="grid gap-4 py-4">

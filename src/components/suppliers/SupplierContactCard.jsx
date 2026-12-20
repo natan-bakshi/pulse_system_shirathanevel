@@ -22,7 +22,7 @@ export default function SupplierContactCard({supplier,onClose}) {
   const group=groupLink(supplier.whatsapp_group_url);
   const tags=(items)=>Array.isArray(items)?items:[];
   return <Dialog open={!!supplier} onOpenChange={open=>{if(!open)onClose();}}>
-    <DialogContent dir={dir} className="max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-y-contain">
+    <DialogContent aria-describedby={undefined} dir={dir} className="max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-y-contain">
       <DialogHeader><DialogTitle>{supplier.supplier_name}</DialogTitle></DialogHeader>
       <div className="space-y-4">
         {supplier.contact_person&&<p className="text-sm text-muted-foreground">{t('איש קשר')}: {supplier.contact_person}</p>}
