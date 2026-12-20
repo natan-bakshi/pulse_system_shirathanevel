@@ -102,3 +102,21 @@ test('all application-level provider entrypoints are centralized and daily produ
  const worker=fs.readFileSync('base44/shared/whatsappQueueWorker.ts','utf8');
  assert.match(worker,/holy_day_defer/);assert.match(worker,/outboundDeferredUntil/);
 });
+
+test('OneSignal transport is queued with complete data and releases exactly once, never claims sent while delayed',async t=>{
+ const {sendOneSignalOrDefer}=await import('../base44/shared/outboundDelivery.ts');
+ t.mock.timers.enable({apis:['Date'],now:at('2026-09-12T09:00Z')});
+ const f=fixture(), prior=globalThis.fetch;let calls=0;const mirrors=[];
+ f.client.asServiceRole.entities.InAppNotification={update:async(id,patch)=>mirrors.push({id,patch})};
+ globalThis.fetch=async(_url,opts)=>{calls++;assert.deepEqual(JSON.parse(opts.body).include_subscription_ids,['synthetic-subscription']);return Response.json({id:'synthetic-onesignal',recipients:1});};
+ globalThis.Deno={env:{get:()=> 'synthetic-credential'}};
+ try{
+  const res=await sendOneSignalOrDefer(f.client,{app_id:'synthetic-app',include_subscription_ids:['synthetic-subscription'],contents:{he:'test'}},['notification-synthetic']);
+  const body=await res.json();assert.equal(body.scheduled,true);assert.equal(body.id,undefined);assert.equal(calls,0);
+  assert.equal(f.rows[0].payload_json.includes('synthetic-credential'),false);
+  await drainDeferredOutbound(f.client,()=>at(body.scheduled_for));
+  assert.equal(calls,1);assert.equal(f.rows[0].status,'accepted');assert.equal(f.rows[0].payload_json,'{}');
+  assert.deepEqual(mirrors,[{id:'notification-synthetic',patch:{push_sent:true}}]);
+  await drainDeferredOutbound(f.client,()=>at(body.scheduled_for));assert.equal(calls,1);
+ }finally{globalThis.fetch=prior;delete globalThis.Deno;}
+});

@@ -1,4 +1,4 @@
-import { nextAllowedOutboundTime } from './quietHours.ts';
+import { nextAllowedOutboundTime, resolveHolyDayDelay } from './quietHours.ts';
 // Durable centralized WhatsApp outbox. Producers never call WhatsApp providers directly.
 import { resolveWhatsAppProvider } from './whatsappProviderConfig.ts';
 import {isWhatsAppEnqueueConfirmed} from './whatsappReceipt.ts';
@@ -104,12 +104,13 @@ export async function enqueueWhatsApp(client: any, data: {
   chatId: string; messageType: 'text' | 'document'; messageText?: string;
   documentUrl?: string; fileUri?: string; fileName?: string; caption?: string;
   context?: any;
-}, validatedControl:any=null) {
+}, validatedControl:any=null, holdWhileDisabled=false) {
   // The shared send entrypoint already validated this singleton. Reuse it
   // rather than fetching queue settings twice before taking the CAS lock.
   const control = validatedControl || await readWhatsAppQueueControl(client);
   // Fail closed, never bypass the queue, even while disabled.
-  if (!control.enabled) throw new Error('Central WhatsApp queue has not been activated');
+  const allowHeldQueue = holdWhileDisabled && resolveHolyDayDelay().shouldDelay;
+  if (!control.enabled && !allowHeldQueue) throw new Error('Central WhatsApp queue has not been activated');
   const context = data.context || {};
   // The reminder feedback pin is privileged. A forged sourceType from an
   // unrelated producer may NEVER force Green or send unverified text.
@@ -142,7 +143,7 @@ export async function enqueueWhatsApp(client: any, data: {
   const createOrReturnExisting=async(latestControl:any=control)=>{
     // The queued message must not bypass a disable made between the caller's
     // initial read and acquisition of the global CAS enqueue lock.
-    if(latestControl.enabled!==true)throw new Error('Central WhatsApp queue was disabled before enqueue');
+    if(latestControl.enabled!==true && !allowHeldQueue)throw new Error('Central WhatsApp queue was disabled before enqueue');
     if(key){
       const previous=await enqueueStage('dedupe_lookup',()=>entity.filter({idempotency_key:key},'-created_date',3));
       if(previous.length){

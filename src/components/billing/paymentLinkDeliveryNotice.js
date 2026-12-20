@@ -4,6 +4,7 @@ export function paymentLinkDeliveryNotice(result,lang='he'){
  const he=lang!=='en';
  const review=!!result?.manual_review_required;
  const queued=(result?.queuedVia||[]).includes('whatsapp');
+ const emailQueued=(result?.queuedVia||[]).includes('email');
  const accepted=(result?.sentVia||[]).includes('whatsapp');
  const emailed=(result?.sentVia||[]).includes('email');
  const partial=(result?.failures||[]).length>0;
@@ -18,6 +19,11 @@ export function paymentLinkDeliveryNotice(result,lang='he'){
   title:he?'קישור התשלום נשמר בתור WhatsApp':'Payment link queued for WhatsApp',
   body:he?'ההודעה ממתינה לאישור ספק WhatsApp. טרם אומתה מסירה ללקוח.':
     'The provider has not yet accepted the message. Recipient delivery is not confirmed.'
+ };
+ if(emailQueued)return {
+  tone:'neutral',
+  title:he?'קישור התשלום נשמר לשליחה באימייל':'Payment link queued for email',
+  body:he?'האימייל ממתין לצאת שבת או חג. טרם נשלח.':'Email is scheduled after Shabbat or Yom Tov. It has not been sent yet.'
  };
  if(accepted)return {
   tone:'neutral',

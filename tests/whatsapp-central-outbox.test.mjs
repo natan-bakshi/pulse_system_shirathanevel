@@ -651,3 +651,12 @@ test('final WhatsApp provider guard forbids transport on a holy day for both pro
   assert.equal(requests,0);
  }finally{globalThis.fetch=prior;}
 });
+
+test('queue-off migration mode preserves holy-day messages without overriding the administrator dispatch switch',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:new Date('2026-09-21T10:00:00Z')});
+ const f=fixture({enabled:false,selectedProvider:'green'});let attempted=0;
+ const receipt=await sendWhatsAppText('0501234567','synthetic held message',f.client,{idempotencyKey:'hold-disabled'});
+ assert.equal(receipt.queued,true);assert.equal(f.jobs.length,1);assert.equal(f.control.enabled,false);
+ await drainWhatsAppOutbox(f.client,{transport:async()=>{attempted++;return {messageId:'synthetic'};}});
+ assert.equal(attempted,0);
+});

@@ -78,6 +78,8 @@ export default function ManualPushSender() {
           toast.success(uiTranslate("נשלח בהצלחה!"), {
             description: `התראה ו-Push נשלחו ל-${result.targetUser.full_name || result.targetUser.email}`
           });
+        } else if (result.push?.scheduled) {
+          toast.success(uiTranslate("ההודעה נשמרה ותישלח לאחר צאת שבת או חג."));
         } else {
           toast.warning(uiTranslate("התראה פנימית נוצרה"), {
             description: `Push לא נשלח: ${result.push?.reason || result.push?.error || 'לא ידוע'}`
@@ -228,6 +230,8 @@ export default function ManualPushSender() {
                       <div className="text-green-700">
                         {uiTranslate("✓ Push נשלח - נמענים:")} {sendResult.push.recipients}
                       </div>
+                    ) : sendResult.push?.scheduled ? (
+                      <div className="text-blue-700">{uiTranslate("ההודעה נשמרה ותישלח לאחר צאת שבת או חג.")}</div>
                     ) : (
                       <div className="text-yellow-700">
                         {uiTranslate("Push לא נשלח:")} {sendResult.push?.reason || sendResult.push?.error || 'לא ידוע'}

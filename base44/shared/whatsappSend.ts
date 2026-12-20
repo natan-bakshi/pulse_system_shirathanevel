@@ -1,4 +1,4 @@
-import { assertHolyDaySendAllowed } from './quietHours.ts';
+import { assertHolyDaySendAllowed, resolveHolyDayDelay } from './quietHours.ts';
 // Common WhatsApp entry point. All business callers enqueue; only the outbox worker
 // may invoke sendWhatsAppTransport. No message-type-specific delay/retry here.
 import { sanitizeText, LIMITS } from './notificationValidation.ts';
@@ -62,6 +62,7 @@ function requireBackend(client) {
 async function routeWhatsApp(client, entry) {
   const control=await readWhatsAppQueueControl(client);
   if(control.enabled) return enqueueWhatsApp(client, entry, control);
+  if(resolveHolyDayDelay().shouldDelay) return enqueueWhatsApp(client, entry, control, true);
   // Legacy direct-send fallback is NEVER permitted for a pilot assignment.
   // A queue disable between intent reconciliation and enqueue must fail closed.
   if(entry?.context?.qaButtonsRequired===true)
@@ -72,8 +73,8 @@ async function routeWhatsApp(client, entry) {
     throw new Error('Event update receipt requires durable signed Green queue');
   if(control.paused) throw new Error('WhatsApp is paused by the administrator');
   // Even the legacy queue-off mode must never contact the provider on a holy day.
-  assertHolyDaySendAllowed();
   const provider=await resolveWhatsAppProvider(client);
+  if(resolveHolyDayDelay().shouldDelay) return enqueueWhatsApp(client, entry, control, true);
   const receipt=await sendWhatsAppTransport({
     chat_id:entry.chatId,message_type:entry.messageType,
     message_text:entry.messageText||'',document_url:entry.documentUrl||'',
