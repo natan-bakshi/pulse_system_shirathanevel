@@ -1044,3 +1044,5 @@
 - Frontend: global policy shown as mandatory, payment-link queued email and manual push display scheduling instead of false sent status. No changes to personal notification channel preferences, billing actions, provider selection or actual customer records.
 - QA: synthetic holiday calendar, continuous multi-day holiday, actual outbox claim/dispatch/dedupe, provider guard, deferred email/OneSignal/Firebase and stale/unknown/expiry tests; full regression and production build gate below. Hebcal 6.9.2 serves as independent test oracle (2025–2031 dates and Jerusalem sunset bounds), not a runtime dependency.
 - Limitations: WhatsApp watchdog resumes normally within its 5-minute cadence; generic deferred Push/email use the existing hourly worker. Independent vendor/platform messages not initiated by application code are outside this guard; security credentials and true business cancellations/expiry are not overridden. A natural post-holy-day live delivery cycle is still needed for runtime evidence.
+
+- Release gate: **1374/1374 Node tests passing**, production Vite build exit 0, git diff --check clean. Existing 8 historical UNKNOWN rows not replayed or modified.
