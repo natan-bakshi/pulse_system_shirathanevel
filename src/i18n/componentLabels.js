@@ -1,5 +1,23 @@
 /** Fixed labels for internal screens; do not include customer records or identifiers. */
 export const componentLabels=Object.freeze({
+  "הצהרת נגישות": "Accessibility statement",
+  "נגישות": "Accessibility",
+  "הצהרת נגישות | שירת הנבל": "Accessibility statement | Shirat HaNevel",
+  "עדכון אחרון": "Last updated",
+  "לא הצלחנו לטעון את ההצהרה העדכנית.": "We could not load the latest statement.",
+  "טעינה חוזרת": "Reload",
+  "טוען הצהרה…": "Loading statement\u2026",
+  "לפניות נגישות": "Accessibility inquiries",
+  "טעינת ההצהרה נכשלה. נסו שוב": "Unable to load the statement. Try again",
+  "השמירה מפרסמת את ההצהרה באתר. כתובת הדוא״ל ותאריך העדכון יופיעו מתחת לנוסח.": "Saving publishes the statement. The email address and update date appear below it.",
+  "נוסח ההצהרה": "Statement text",
+  "דוא״ל לפניות נגישות": "Accessibility contact email",
+  "צפייה בהצהרה באתר (חלון חדש)": "View published statement (new window)",
+  "יש להזין נוסח הצהרה וכתובת דוא״ל תקינה.": "Enter statement text and a valid email address.",
+  "ההצהרה וכתובת הדוא״ל פורסמו באתר.": "The statement and email address were published.",
+  "השמירה נכשלה. הטקסט נשמר בטופס. נסו שוב.": "Save failed. Your text is still in the form. Try again.",
+  "שמירה ופרסום": "Save and publish",
+
   "טוען את סימון לוח האירועים...": "Loading events board category markers…",
   "לא ניתן לטעון את כל קטגוריות הספקים": "Unable to load all supplier categories",
   "השירות נשמר במאגר, אך השמירה לא הושלמה. אפשר לנסות שוב ללא יצירת כפילות.": "The service was saved to the catalog, but saving did not finish. You can retry without creating a duplicate.",
