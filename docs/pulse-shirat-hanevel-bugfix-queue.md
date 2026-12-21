@@ -388,3 +388,9 @@
 - Retain 10-minute codes, 60-second cooldown and 3 sends / 5 attempts per 24-hour verification window. Use unique revision keys and reject obsolete queued invitations and codes.
 - Green agreement OTP messages include a native copy button when a unique six-digit code is present. Keep visible text. Only definite 400/403 refusal falls back to plain text. No second send on uncertainty.
 - Completed missing accessibility UI translations found by regression tests. 1404 Node tests and Vite build passed. Mocked provider only, no live messages, payments or signatures.
+
+### 2026-12-21 — Opt-in customer quote follow-up (PR only)
+- Settings > notifications: configure office WhatsApp, Israel time (default 11:00), delay (5 calendar days), Hebrew and English texts and explicitly enable. Green and working delivery + interactive callback webhooks required. Existing documents and native shares are never enrolled automatically.
+- Event > quote history > send latest PDF with follow-up. Choose an eligible customer. One request per exact PDF version. Delivery/read starts the clock. Normal outbox quiet-day handling and retries apply. No response means no action.
+- A paid, uncertain, signed, outdated or reassigned quote is excluded. Recheck eligibility at dispatch and decision time. Decline uses a conditional Event update, then queues a farewell with one optional undo. Undo is tied to the same event and decision. Changed records require office review. Only reuse a matching current agreement invitation. Otherwise alert the office. No new agreement or silent link rotation.
+- Test in staging with a designated test number before enabling. Verify button rendering, PDF delivery receipt, language, office link, undo, simultaneous payments, user access and any downstream calendar sync (conditional writes may bypass entity workflows). Keep off until reviewed. No production deployment or live customer messages. 1423 Node tests passed, build succeeded.
