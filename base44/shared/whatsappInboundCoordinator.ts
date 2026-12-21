@@ -176,7 +176,13 @@ export async function processVerifiedWhatsAppAssignmentResponse(input:{
    if(!wake.requested)
     console.warn('[WhatsAppInbound] Calendar wake outcome uncertain');
   }
-  outcome='applied';resultCode=changed.kind==='unchanged'?'already_applied':'applied';
+  // A separate click lost the race to a recorded decision. Exact webhook
+  // redeliveries are handled earlier by their original receipt.
+  if(changed.kind==='unchanged'){
+   outcome='rejected';resultCode='business_conflict';
+  }else{
+   outcome='applied';resultCode='applied';
+  }
  }catch(error){
   // Only strictly known validation/concurrency rejection is safe to conclude
   // as NOT applied. All provider/network/DB failures are ambiguous even when
