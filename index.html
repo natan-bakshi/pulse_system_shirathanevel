@@ -19,6 +19,16 @@
       window.nl_compact = '1';
       window.nl_dir = '/accessibility/nl-files';
       window.nl_link = window.location.origin + '/AccessibilityStatement';
+      // Preserve unsaved forms when opening the public statement from NagishLi.
+      function openStatement(event) {
+        if (!event.target.closest?.('#NagishLiTag #NagishLiStatement')) return;
+        if (event.type === 'keydown' && !['Enter', ' '].includes(event.key)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) window.open(window.nl_link, '_blank', 'noopener,noreferrer');
+      }
+      document.addEventListener('click', openStatement, true);
+      document.addEventListener('keydown', openStatement, true);
     </script>
     <script defer src="/accessibility/jquery-3.7.1.min.js"></script>
     <script defer charset="utf-8" src="/accessibility/nagishli.js?v=2.3"></script>
