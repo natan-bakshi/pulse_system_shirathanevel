@@ -103,7 +103,8 @@ html body #NagishLiTag #NagishLiBar #NagishLiBarStrip:not(.open) {
 }
 html body #NagishLiTag #NagishLiBarStrip:not(.open) #NagishLiLogo {
   margin: 0 !important;
-  transform: scale(.85);
+  transform: scale(.88);
+  filter: brightness(0) invert(1);
 }
 html body #NagishLiTag [tabindex]:focus-visible,
 html body footer a.statement-link:focus-visible {
@@ -139,7 +140,7 @@ html body #NagishLiTag #NagishLiBarStrip.open {
   min-height: 68px !important;
 }
 html body #NagishLiTag #NagishLiBarStrip.open #NagishLiToggleMenus {
-  border: 3px solid transparent !important;
+  border: 2px solid transparent !important;
   box-sizing: content-box !important;
   background-origin: padding-box !important;
   background-clip: padding-box !important;
