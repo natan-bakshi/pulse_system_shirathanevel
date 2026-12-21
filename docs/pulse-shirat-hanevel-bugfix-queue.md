@@ -378,3 +378,7 @@
 - Filter provider attempts before client projection and in admin event and general payment history. Require completed status and Invoice4U approval. Keep pending records for callbacks and protect provider records from event form rewrites. Preserve legacy manual payments.
 - Event payment save locks synchronously and displays progress. Merge the server response by ID before closing and refreshing in the background. On error retain input and request verification before retry.
 - 1397 Node tests passed including delayed double click, failure and payment eligibility. Targeted lint and production build passed. No live payments or messages. Historical duplicates were not removed.
+
+### 2026-12-21 — Supplier reconfirmation and accessibility
+- A pending current supplier arrival request with an explicit unchanged arrival time survives a different general start time. Preserve date, supplier, revision and pending checks. Repeated decisions after resolution conflict. 1400 Node tests passed without live messages.
+- NagishLi 2.3 local distribution and jQuery 3.7.1. Public /AccessibilityStatement reads only the statement through accessibilityStatement. SettingsPage?tab=accessibility uses existing creator access and AppSettings admin writes. Default email from TermsPopup. Mobile and desktop checks with simulated public data. No full AA audit performed.
