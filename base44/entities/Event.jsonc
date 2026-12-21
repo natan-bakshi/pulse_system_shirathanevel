@@ -236,6 +236,8 @@
       "type": "string",
       "description": "\u05de\u05d6\u05d4\u05d9 \u05d0\u05d9\u05e8\u05d5\u05e2\u05d9 \u05d9\u05d5\u05de\u05df \u05d2\u05d5\u05d2\u05dc \u05e9\u05dc \u05de\u05e0\u05d4\u05dc\u05d9\u05dd \u05e0\u05d5\u05e1\u05e4\u05d9\u05dd \u05d1\u05e4\u05d5\u05e8\u05de\u05d8 JSON - \u05d0\u05d5\u05d1\u05d9\u05d9\u05e7\u05d8 \u05e2\u05dd userId \u05db\u05de\u05e4\u05ea\u05d7 \u05d5\u05de\u05d6\u05d4\u05d4 \u05d0\u05d9\u05e8\u05d5\u05e2 \u05db\u05e2\u05e8\u05da"
     },
+    "quote_followup": {"type":"string","description":"Current quote delivery and customer decision journal"},
+    "quote_followup_due": {"type":"string","description":"Next UTC queue check"},
     "quote_history": {
       "type": "array",
       "items": {

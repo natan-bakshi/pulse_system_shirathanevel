@@ -203,6 +203,14 @@ export async function sendWhatsAppTransport(job, provider, client,
   assertHolyDaySendAllowed();
   const chatId = validatedChatId(job.chat_id);
   if (provider !== 'green' && provider !== 'wasender') throw new Error('Unsupported WhatsApp provider');
+  if(job.source_type==='quote_followup'){
+    if(provider!=='green')throw invalidInput('Quote follow-up requires Green');
+    const {inspectQuoteJob}=await import('./quoteFollowup.ts');
+    const checked=await inspectQuoteJob(client,job,Deno.env.get('GREEN_API_INSTANCE_ID')||'');
+    if(!checked)throw invalidInput('Quote changed');
+    if(checked.payload)return callGreenApi('sendInteractiveButtons',checked.payload);
+    if(job.message_type!=='document')throw invalidInput('Expected quote PDF');
+  }
   let fileUrl = '';
   if (job.message_type === 'document') {
     if (job.file_uri) {

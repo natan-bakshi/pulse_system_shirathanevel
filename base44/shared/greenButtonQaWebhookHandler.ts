@@ -83,6 +83,14 @@ export async function handleGreenButtonQaWebhook(request:any,opts:{
   // a separately owner-enabled historical inbound flag (default false).
   const selected=instanceMatched?parseGreenButtonSelection(
    raw,instance,opts.now??Date.now()):null;
+  if(selected?.buttonId.startsWith('qf_')){
+   try{
+    const {quoteClick}=await import('./quoteFollowup.ts');
+    const {enqueueWhatsApp}=await import('./whatsappOutbox.ts');
+    await quoteClick(opts.makeClient(request),selected,enqueueWhatsApp);
+    return result(200,true);
+   }catch{return result(503);}
+  }
   if(selected&&/^wa2_[A-Za-z0-9_-]{22}$/.test(selected.buttonId)){
    v2Callback=raw;v2Bytes=boundary.callbackByteLength;
   }

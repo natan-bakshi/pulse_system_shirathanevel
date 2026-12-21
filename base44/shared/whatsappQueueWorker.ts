@@ -271,6 +271,10 @@ async function staleSendingToUnknown(client:any, now:number) {
   return count;
 }
 async function isStillRelevant(client:any,job:any):Promise<boolean> {
+  if(job.source_type==='quote_followup'){
+    const {inspectQuoteJob}=await import('./quoteFollowup.ts');
+    return !!await inspectQuoteJob(client,job,Deno.env.get('GREEN_API_INSTANCE_ID')||'');
+  }
   if(job.expires_at && Number.isFinite(Date.parse(job.expires_at)) && Date.now()>=Date.parse(job.expires_at))return false;
   if(job.source_type==='agreement'&&job.source_id){
     const prefix=job.source_id+':';

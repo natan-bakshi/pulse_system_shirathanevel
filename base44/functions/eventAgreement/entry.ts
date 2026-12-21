@@ -213,6 +213,11 @@ export default Deno.serve(async req=>{
    return await lockAgreement(client,a,action,async current=>{
     a=current;
     if(!a.active)throw new AgreementError("הקישור אינו זמין או בוטל",403);
+    if(action==='sign'){
+     const event=await client.entities.Event.get(a.event_id);
+     if(event?.status==='cancelled'&&event.quote_followup)
+      throw new AgreementError('האירוע בוטל. יש לפנות למשרד.',409);
+    }
     // Remove waived card consents only before signature; signed versions remain immutable.
     if(!a.signed_at&&!a.require_token){
      const snapshot=withoutCardClauses(a.snapshot),contentHash=await digest(canonical(snapshot));

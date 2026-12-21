@@ -49,6 +49,13 @@ Deno.serve(async (req) => {
     if(!controlRows[0].enabled || controlRows[0].paused){
       return Response.json({success:true,reason:controlRows[0].paused?'paused':'disabled',sent:0});
     }
+    if(wakeReason==='watchdog'&&client.asServiceRole.entities.AppSettings){
+      try{
+        const {sweepQuotes}=await import('../../shared/quoteFollowup.ts');
+        const {enqueueWhatsApp}=await import('../../shared/whatsappOutbox.ts');
+        await sweepQuotes(client,enqueueWhatsApp);
+      }catch{console.error('[QuoteFollowup] sweep deferred');}
+    }
     // Reuse our existing five-minute watchdog for missed durable intents
     // and source-only mirror repairs. None of the repair routines contacts a
     // provider; all scans are bounded and separate from regular queue wakes.
