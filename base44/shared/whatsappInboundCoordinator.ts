@@ -7,7 +7,7 @@
 import {preflightWhatsAppAssignmentResponse} from './whatsappInboundAdmission.ts';
 import {registerVerifiedInboundReceipt,claimPendingInboundReceipt,
  finishInboundReceipt,inspectVerifiedInboundReplay} from './whatsappInboundInbox.ts';
-import {persistAuthorizedSupplierStatus} from './supplierStatusPersistence.ts';
+import {persistAuthorizedSupplierStatus,whatsappRevisionEligibility} from './supplierStatusPersistence.ts';
 import {wakeExistingCalendarSyncAfterSupplierDecision} from './calendarSyncStatusWake.ts';
 import {enqueueVerifiedButtonFeedback} from './whatsappButtonFeedback.ts';
 import {assignmentDecisionForAction} from './whatsappInteractiveActionRegistry.ts';
@@ -15,8 +15,7 @@ import {notifyManagersOfSupplierRejection} from './supplierRejectionAlert.ts';
 
 import {parseLegacySupplierReplyRevisions} from './legacySupplierReplyRevisions.ts';
 import {supplierAssigned} from './whatsappSupplierTransition.ts';
-import {eligibleEventChangeReconfirmation,reconfirmationMatchesEvent} from './eventChangeReconfirmation.ts';
-import {whatsappRevisionEligibility} from './supplierStatusPersistence.ts';
+import {matchesReconfirmationRevision,reconfirmationMatchesEvent} from './eventChangeReconfirmation.ts';
 
 // Authenticated conflicts only. Never authorize a write from this check.
 async function sameRecordedDecision(db:any,record:any,source:string){
@@ -34,7 +33,7 @@ async function sameRecordedDecision(db:any,record:any,source:string){
    return parseLegacySupplierReplyRevisions(row.supplier_assignment_reply_revisions)[id]==='retired:'+record.revision;
   }
   if(!['assignment_update','arrival_time_change'].includes(source))return false;
-  if(!eligibleEventChangeReconfirmation({...row,supplier_statuses:{...statuses,[id]:'pending'}},
+  if(!matchesReconfirmationRevision(row,
     source,id,record.revision))return false;
   return reconfirmationMatchesEvent(row,await db.Event.get(row.event_id),true);
  }catch{return false;}

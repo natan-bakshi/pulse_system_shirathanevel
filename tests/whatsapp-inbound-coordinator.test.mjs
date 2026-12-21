@@ -496,3 +496,33 @@ test('end-to-end synthetic Green button rejection materializes the configured of
  assert.equal(inApps.length,2);
  assert.equal(whatsapps.length,2);
 });
+test('same retired supplier revision confirms without another write or alert',async()=>{
+ for(const revision of ['r2','r3']){
+  const f=fixture();
+  f.service.assignment_intent_mode=null;
+  f.service.supplier_statuses=JSON.stringify({'supplier-abc':'confirmed'});
+  f.service.supplier_assignment_reply_revisions=JSON.stringify({'supplier-abc':'retired:'+revision});
+  const result=await call(f,await signedEvent());
+  assert.equal(result.reason,revision==='r2'?'already_applied':'business_conflict');
+  assert.equal(f.stats.supplierWrites,0);
+  assert.equal(f.adminAlerts.length,0);
+ }
+});
+test('arrival approval with later filled general start time, repeated press and conflicting press',async()=>{
+ const f=fixture();
+ f.job.source_type='arrival_time_change';
+ f.job.idempotency_key='assignment-transition-v1:arrival_notify:'+'a'.repeat(64);
+ f.service.supplier_arrival_time='10:45';
+ f.service.supplier_reconfirmation_context=JSON.stringify({version:1,kind:'arrival_notify',
+  eventServiceId:f.service.id,eventId:f.service.event_id,revision:'r2',supplierIds:[f.supplier.id],
+  fingerprint:JSON.stringify(['10:45','2026-12-21',''])});
+ f.client.asServiceRole.entities.Event={get:async id=>({id,event_date:'2026-12-21',event_time:'11:00'})};
+ assert.equal((await call(f,await signedEvent())).reason,'applied');
+ assert.equal((await call(f,await signedEvent('assignment_approve','second-press'))).reason,'already_applied');
+ assert.equal((await call(f,await signedEvent('assignment_reject','third-press'))).reason,'business_conflict');
+ f.service.supplier_arrival_time='12:00';
+ assert.equal((await call(f,await signedEvent('assignment_approve','fourth-press'))).reason,'business_conflict');
+ assert.equal(f.stats.supplierWrites,1);
+ assert.equal(f.stats.recalc,1);
+ assert.equal(f.adminAlerts.length,0);
+});
