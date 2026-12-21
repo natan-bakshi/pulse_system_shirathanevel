@@ -19,6 +19,7 @@ import BusinessDetailsFields from "@/components/settings/BusinessDetailsFields";
 
 import {useLanguage} from '@/i18n/LanguageProvider';
 
+const AccessibilitySettings=React.lazy(()=>import('@/components/settings/AccessibilitySettings'));
 const settingKeys = [
     'background_image_url', 
     'background_image_dark_url',
@@ -160,7 +161,7 @@ export default function SettingsPage() {
             // Existing incident links always open the moved queue, even if an
             // older bookmark still contains tab=general.
             setActiveTab('notifications');
-        } else if (tab && ['general', 'notifications', 'backup'].includes(tab)) {
+        } else if (tab && ['general', 'notifications', 'backup', 'accessibility'].includes(tab)) {
             setActiveTab(tab);
         }
     }, [location.search]);
@@ -268,14 +269,20 @@ export default function SettingsPage() {
             </div>
 
             <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-                <TabsList className="grid w-full grid-cols-3">
+                <TabsList className="grid w-full h-auto grid-cols-2 md:grid-cols-4">
                     <TabsTrigger value="general">{t("הגדרות כלליות")}</TabsTrigger>
                     <TabsTrigger value="notifications" className="flex items-center gap-1">
                         <Bell className="h-4 w-4" />
                         {t("ניהול התראות")}
                     </TabsTrigger>
                     <TabsTrigger value="backup">{t("גיבוי ושחזור")}</TabsTrigger>
+                    <TabsTrigger value="accessibility">{t("נגישות")}</TabsTrigger>
                 </TabsList>
+                <TabsContent value="accessibility" className="mt-6">
+                    <React.Suspense fallback={<Loader2 className="animate-spin" />}>
+                        <AccessibilitySettings />
+                    </React.Suspense>
+                </TabsContent>
 
                 <TabsContent value="general" className="space-y-6 mt-6">
                     <Card className="bg-white/95 backdrop-blur-sm shadow-xl">

@@ -103,6 +103,7 @@ const AuthenticatedApp = () => {
 };
 
 
+const AccessibilityStatement=React.lazy(()=>import('@/components/legal/AccessibilityStatement'));
 function App() {
   if(window.location.pathname.replace(/\/$/, '') === '/EventClosing') return <Suspense fallback={<PageLoadingFallback/>}><EventClosing/></Suspense>;
 
@@ -110,6 +111,7 @@ function App() {
     <LanguageProvider>
     <Router>
       <Routes>
+        <Route path="/AccessibilityStatement" element={<Suspense fallback={<PageLoadingFallback />}><AccessibilityStatement /></Suspense>} />
         <Route path="/ModularQuoteView" element={<Suspense fallback={<PageLoadingFallback />}><ModularQuoteView /></Suspense>} />
         <Route path="/EventClosing" element={<Suspense fallback={<PageLoadingFallback />}><EventClosing /></Suspense>} />
         <Route path="*" element={
