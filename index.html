@@ -10,5 +10,16 @@
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
+    <script>
+      window.nl_lang = 'he';
+      try {
+        if (localStorage.getItem('pulse_interface_locale_v1') === 'en') window.nl_lang = 'en';
+      } catch {}
+      window.nl_pos = 'bl';
+      window.nl_compact = '1';
+      window.nl_dir = '/accessibility';
+      window.nl_contact = 'n:שירת הנבל|u:shirathanevel+d:gmail.com';
+    </script>
+    <script defer charset="utf-8" src="/accessibility/nagishli.js?v=2.3"></script>
   </body>
 </html>
