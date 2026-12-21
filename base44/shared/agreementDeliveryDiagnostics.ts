@@ -51,9 +51,8 @@ export async function inspectAgreementWhatsApp(client:any,backend:any,agreementI
       controlError},
     attempts:items,
     activeLink:{
-      issued:agreement.active===true && Number.isFinite(Date.parse(agreement.link_expires_at||'')) &&
-        Date.parse(agreement.link_expires_at)>Date.now(),
-      expiresAt:agreement.active===true?agreement.link_expires_at||null:null,
+      issued:agreement.active===true && !!agreement.link_hash,
+      expiresAt:null,
       tokenRecoverable:false // Only a cryptographic hash is stored in DB.
     },
     safeNextStep:items.some(x=>['failed','unknown','dispatching'].includes(x.state))

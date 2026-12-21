@@ -1,3 +1,4 @@
+import {checkAgreementAccess,otpWindow,quotaMessage} from "../../shared/agreementLink.ts";
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.50";
 import { convert } from "npm:html-to-text@9.0.5";
 import { agreementQuote } from "../../shared/agreementQuote.ts";
@@ -40,10 +41,8 @@ function publicAgreement(a){return {
 };}
 async function requirePublic(client,body,session=false){
  const a=await client.entities.EventAgreement.get(cleanText(body.agreementId,80)).catch(()=>null);
- if(!a?.active)throw new AgreementError("הקישור אינו זמין או בוטל",403);
- const validSession=typeof body.session==="string"&&body.session.length<=100&&a.session_hash&&Date.parse(a.session_expires_at)>Date.now()&&await digest(body.session)===a.session_hash;
- const validLink=!session&&typeof body.token==="string"&&body.token.length<=100&&a.link_hash&&Date.parse(a.link_expires_at)>Date.now()&&await digest(body.token)===a.link_hash;
- if(!validSession&&!validLink)throw new AgreementError("הקישור פג תוקף או שנדרש אימות מחדש",403);
+ const denied=await checkAgreementAccess(a,body,session,digest);
+ if(denied)throw new AgreementError(denied,403);
  return a;
 }
 function notifications(body,config,snapshot=null){
@@ -213,6 +212,7 @@ export default Deno.serve(async req=>{
    let a=await requirePublic(client,body,!["open","otp","verify","admin_verify"].includes(action));
    return await lockAgreement(client,a,action,async current=>{
     a=current;
+    if(!a.active)throw new AgreementError("הקישור אינו זמין או בוטל",403);
     // Remove waived card consents only before signature; signed versions remain immutable.
     if(!a.signed_at&&!a.require_token){
      const snapshot=withoutCardClauses(a.snapshot),contentHash=await digest(canonical(snapshot));
@@ -225,13 +225,14 @@ export default Deno.serve(async req=>{
       available_languages:a.snapshot?.translations?.en?.terms?.trim()?['he','en']:['he']});
     }
     if(action==="otp"){
-     if((a.otp_sends||0)>=3||(a.otp_attempts||0)>=5)throw new AgreementError("מכסת האימות מוצתה. יש לבקש קישור חדש מהמנהל.",429);
+     const limits=otpWindow(a);
+     if(limits.otp_sends>=3||limits.otp_attempts>=5)throw new AgreementError(quotaMessage,429);
      if(a.otp_sent_at&&Date.now()-Date.parse(a.otp_sent_at)<60000)throw new AgreementError("ניתן לשלוח קוד נוסף לאחר דקה",429);
      const n=crypto.getRandomValues(new Uint32Array(1))[0]%1000000,code=String(n).padStart(6,"0");
-     await client.entities.EventAgreement.update(a.id,{otp_hash:await digest(a.id+":"+code),otp_sent_at:new Date().toISOString(),otp_expires_at:new Date(Date.now()+600000).toISOString(),otp_sends:(a.otp_sends||0)+1});
+     await client.entities.EventAgreement.update(a.id,{...limits,otp_hash:await digest(a.id+":"+code),otp_sent_at:new Date().toISOString(),otp_expires_at:new Date(Date.now()+600000).toISOString(),otp_sends:limits.otp_sends+1});
      const otpLanguage=body.language==='en'&&a.snapshot?.translations?.en?.terms?.trim()?'en':
       (body.language==='he'?'he':(a.notifications?.language||a.snapshot.message_language));
-     await deliver(client,a,"verification",a.id+":otp:"+((a.otp_sends||0)+1),renderClosingMessage(await settings(client),"otp",otpLanguage,{code,customer_name:a.recipient_name,event_name:a.snapshot.event_name},a.snapshot),null,{},base44);
+     await deliver(client,a,"verification",a.id+":otp:"+a.revision,renderClosingMessage(await settings(client),"otp",otpLanguage,{code,customer_name:a.recipient_name,event_name:a.snapshot.event_name},a.snapshot),null,{},base44);
      await audit(client,a,"verification_sent","customer");return Response.json({sent:true});
     }
     if(action==="admin_verify"){
@@ -450,7 +451,7 @@ export default Deno.serve(async req=>{
    const bound=await client.entities.Event.updateMany({id:body.eventId,updated_date:p.event.updated_date},{$set:{closing_agreement_id:a.id,closing_manual_override:false,closing_payment_only_approved:false,...(customer?{billing_customer_id:customer.id}:{})}});
    if(bound.updated!==1)throw new AgreementError("האירוע השתנה; הטיוטה לא הופעלה",409);
    for(const previous of old.filter(x=>x.active)){
-    await client.entities.EventAgreement.update(previous.id,{active:false,link_hash:"",session_hash:""});
+    await client.entities.EventAgreement.update(previous.id,{active:false,superseded_by_id:a.id,link_hash:"",session_hash:"",otp_hash:""});
     await audit(client,previous,"superseded",user.id,{new_agreement_id:a.id});
    }
    await client.entities.EventAgreement.update(a.id,{active:true});
@@ -486,10 +487,9 @@ export default Deno.serve(async req=>{
       {reviewed:true,prior_delivery_ambiguous:true});
     }
     const token=crypto.randomUUID()+crypto.randomUUID();
-    const expiry=new Date(Date.now()+7*86400000).toISOString();
-    a=await client.entities.EventAgreement.update(a.id,{link_hash:await digest(token),link_expires_at:expiry,otp_sends:0,otp_attempts:0,otp_hash:"",session_hash:"",state:a.signed_at?a.state:"issued"});
+    a=await client.entities.EventAgreement.update(a.id,{link_hash:await digest(token),link_expires_at:"",link_issued_revision:a.revision,otp_window_started_at:"",otp_sent_at:"",otp_sends:0,otp_attempts:0,otp_hash:"",session_hash:"",state:a.signed_at?a.state:"issued"});
     const url=APP+"/EventClosing?id="+a.id+"#token="+token;
-    await audit(client,a,"link_issued",user.id,{expires_at:expiry});
+    await audit(client,a,"link_issued",user.id,{expires_at:null,valid_until_replaced:true});
     if(body.send===true){
      try{
       const delivery=await deliver(client,a,"invitation",a.id+":invitation:"+a.revision,

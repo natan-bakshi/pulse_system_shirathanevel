@@ -272,6 +272,18 @@ async function staleSendingToUnknown(client:any, now:number) {
 }
 async function isStillRelevant(client:any,job:any):Promise<boolean> {
   if(job.expires_at && Number.isFinite(Date.parse(job.expires_at)) && Date.now()>=Date.parse(job.expires_at))return false;
+  if(job.source_type==='agreement'&&job.source_id){
+    const prefix=job.source_id+':';
+    const key=String(job.idempotency_key||'');
+    const invitation=key.startsWith(prefix+'invitation:');
+    if(invitation||key.startsWith(prefix+'otp:')){
+      const agreement=await client.asServiceRole.entities.EventAgreement.get(job.source_id);
+      if(!agreement?.active)return false;
+      const issued=agreement.link_issued_revision;
+      if(issued&&invitation&&key!==prefix+'invitation:'+issued)return false;
+      if(!invitation&&(!agreement.otp_hash||Date.parse(agreement.otp_expires_at)<=Date.now()))return false;
+    }
+  }
   if(job.source_type!=='assignment_new'||!job.event_service_id||!job.supplier_id)return true;
   try{
     const svc=await client.asServiceRole.entities.EventService.get(job.event_service_id);

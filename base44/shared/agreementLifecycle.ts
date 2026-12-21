@@ -81,7 +81,7 @@ export async function deliver(client,a,kind,key,message,file=null,config={},back
  }
  const row=await client.entities.ClientMessageDelivery.create({agreement_id:a.id,event_id:a.event_id,kind,key,target_masked:"••••"+a.recipient_phone.slice(-4),state:"dispatching",attempted_at:new Date().toISOString()});
  const context={sourceType:'agreement',sourceId:a.id,idempotencyKey:key,clientMessageDeliveryId:row.id,
-  expiresAt:kind==='verification'?new Date(Date.now()+600000).toISOString():kind==='invitation'?(a.link_expires_at||''):''};
+  expiresAt:kind==='verification'?new Date(Date.now()+600000).toISOString():''};
  // Agreement journal and Outbox writes use the SAME scoped service-role
  // entities. Avoid switching to a different SDK proxy for enqueue.
  const waBackend=client?.asServiceRole?.entities ? client : {asServiceRole:client};
