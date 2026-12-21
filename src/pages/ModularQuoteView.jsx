@@ -42,7 +42,7 @@ export default function ModularQuoteView() {
 
   return <div dir={english?'ltr':'rtl'} lang={english?'en':'he'} className="min-h-screen bg-background text-foreground">
     {!data&&!error&&<p className="text-center p-8" role="status">{uiTranslate("טוען הצעה…")}</p>}
-    {error&&<p className="text-center p-6 text-destructive" role="alert">{error}</p>}
+    {error&&<p className="text-center p-6 text-red-800 dark:text-red-300" role="alert">{error}</p>}
     {data&&<>
       {data.has_pdf&&<div className="max-w-4xl mx-auto p-3 flex justify-end">
         {pdf?<Button asChild><a href={pdf} download target="_blank" rel="noreferrer">{english?'Open / Download PDF':'פתח / הורד PDF'}</a></Button>:

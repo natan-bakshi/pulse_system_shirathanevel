@@ -1128,7 +1128,7 @@ export default function Layout({ children }) {
                 </div>}
               </div>
             <footer className="text-center text-xs text-gray-400 py-3 border-t border-white/10">
-              <a href="/AccessibilityStatement" target="_blank" rel="noopener noreferrer" className="inline-block rounded bg-white px-3 py-2 mb-2 text-sm text-slate-900 underline">{t("הצהרת נגישות")}</a><br />
+              <a href="/AccessibilityStatement" target="_blank" rel="noopener noreferrer" className="inline-block py-1 mb-1 text-sm font-medium underline underline-offset-2 statement-link">{t("הצהרת נגישות")}</a><br />
               © {new Date().getFullYear()} Developed by Natan Bakshi
             </footer>
           </main>

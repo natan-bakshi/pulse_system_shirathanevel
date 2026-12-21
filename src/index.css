@@ -86,3 +86,37 @@
     @apply bg-background text-foreground;
   }
 }
+/* Compact NagishLi launcher. Leave expanded and repositioned menus intact. */
+html body #NagishLiTag #NagishLiBar #NagishLiBarStrip:not(.open) {
+  box-sizing: border-box !important;
+  width: 44px !important;
+  min-width: 44px !important;
+  height: 44px !important;
+  padding: 0 !important;
+  display: grid !important;
+  place-items: center !important;
+  border: none !important;
+  border-radius: 50% !important;
+  background: radial-gradient(circle, #1e3859 0 15px, #fff 15.5px 16px, transparent 16.5px) !important;
+  box-shadow: none !important;
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 22%));
+}
+html body #NagishLiTag #NagishLiBarStrip:not(.open) #NagishLiLogo {
+  margin: 0 !important;
+  transform: scale(.85);
+}
+html body #NagishLiTag [tabindex]:focus-visible,
+html body footer a.statement-link:focus-visible {
+  outline: 3px solid #1545bb !important;
+  outline-offset: -3px !important;
+  box-shadow: 0 0 0 2px white !important;
+}
+html body footer a.statement-link {
+  color: #000 !important;
+  text-shadow: 0 0 2px white, 0 0 4px white;
+}
+@media (forced-colors: active) {
+  html body #NagishLiTag #NagishLiBar #NagishLiBarStrip:not(.open) {
+    forced-color-adjust: none;
+  }
+}
