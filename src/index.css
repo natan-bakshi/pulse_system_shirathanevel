@@ -120,3 +120,27 @@ html body footer a.statement-link {
     forced-color-adjust: none;
   }
 }
+html body #NagishLiTag #NagishLiBar,
+html body #NagishLiTag #NagishLiBarStrip.open {
+  max-width: 100vw !important;
+}
+html body #NagishLiTag #NagishLiBarStrip.open #NagishLiMove > span {
+  min-width: 24px !important;
+  min-height: 24px !important;
+  background-position: center !important;
+  background-repeat: no-repeat !important;
+}
+html body #NagishLiTag #NagishLiBarStrip.open #NagishLiMove {
+  min-width: 48px !important;
+  min-height: 48px !important;
+  line-height: 0 !important;
+}
+html body #NagishLiTag #NagishLiBarStrip.open {
+  min-height: 68px !important;
+}
+html body #NagishLiTag #NagishLiBarStrip.open #NagishLiToggleMenus {
+  border: 3px solid transparent !important;
+  box-sizing: content-box !important;
+  background-origin: padding-box !important;
+  background-clip: padding-box !important;
+}
