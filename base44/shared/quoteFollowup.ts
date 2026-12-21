@@ -57,7 +57,7 @@ async function jobFor(db:any,e:any,q:any,stage:string){
  return jobs[0];
 }
 async function office(db:any,e:any,q:any){
- const title=q.review?'בקשה לחזרה להצעה שהשתנתה. נדרשת בדיקת המשרד':q.state==='cancelled'?'הלקוח עדכן שההצעה אינה רלוונטית':q.undo?'הלקוח חזר בו ומעוניין להתקדם':'הלקוח מעוניין להתקדם';
+ const title=q.state==='review'?'ביטול הצעה נעצר בעקבות שינוי. נדרשת בדיקת המשרד':q.review?'בקשה לחזרה להצעה שהשתנתה. נדרשת בדיקת המשרד':q.state==='cancelled'?'הלקוח עדכן שההצעה אינה רלוונטית':q.undo?'הלקוח חזר בו ומעוניין להתקדם':'הלקוח מעוניין להתקדם';
  const admins=await db.User.filter({role:'admin'});
  if(!admins.length)throw Error('Office unavailable');
  for(const admin of admins){
@@ -175,6 +175,16 @@ export async function quoteClick(client:any,click:any,enqueue?:any){
  const next={...q,state:cancel?'cancelled':'interested',undo,decision:click.providerEventId,decided:now(),
   ...(cancel?{guard:await fingerprint(e)}:{})};
  const won=await change(db,e,next,now(),cancel?{status:'cancelled'}:undo?{status:'quote'}:{});
+ if(won&&cancel){
+  // Payment and agreement writes can race the conditional Event update.
+  const current=await db.Event.get(e.id);
+  if(current.status==='cancelled'&&current.quote_followup===JSON.stringify(next)&&
+     next.guard===await fingerprint(current)&&!await valid(db,current,next)){
+   const review={...next,state:'review'};
+   if(await change(db,current,review,'',{status:'quote'}))await office(db,current,review);
+   return false;
+  }
+ }
  if(won&&enqueue){
   // The outbox key and due marker also permit recovery after an interrupted enqueue.
   try{

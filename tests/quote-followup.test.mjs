@@ -56,7 +56,7 @@ function fixture(){
  }
  const click=(i,a,extra={})=>quoteClick(client,{senderChatId:body.chat,senderAccountId:'123456',originalProviderMessageId:'msg-'+i,
   buttonId:'qf_'+JSON.parse(e.quote_followup).nonce+'_'+a,providerEventId:'incoming-'+a,...extra});
- return {ready,click,e,jobs,payments,agreements,sweep,inspect,alerts};
+ return {client,ready,click,e,jobs,payments,agreements,sweep,inspect,alerts};
 }
 test('only one confirmed delivery follow-up, immediate cancel, undo once and refer to office',async()=>{
  const f=fixture();await f.ready();
@@ -91,3 +91,29 @@ test('edits after cancellation prevent undo',async()=>{
  const f=fixture();await f.ready();await f.click(1,'no');await f.sweep();f.e.notes='office edit';
  assert.equal(await f.click(2,'undo'),false);assert.equal(f.e.status,'cancelled');
 });
+test('payment during conditional cancellation restores quote and flags office',async()=>{
+ const f=fixture();await f.ready();
+ const api=f.client.asServiceRole.entities.Event,update=api.updateMany;
+ api.updateMany=async(filter,patch)=>{
+  if(patch.$set.status==='cancelled')f.payments.push({payment_status:'completed',amount:1});
+  return update(filter,patch);
+ };
+ assert.equal(await f.click(1,'no'),false);
+ assert.equal(f.e.status,'quote');
+ await f.sweep();
+ assert.equal(f.jobs.length,2);
+ assert.equal(f.alerts.length,1);
+});
+import {nextAllowedOutboundTime,assertHolyDaySendAllowed} from '../base44/shared/quietHours.ts';
+for(const [start,end] of [['2026-12-19T08:00Z','2026-12-19'],['2026-05-22T10:00Z','2026-05-23'],['2026-09-11T15:10Z','2026-09-13']]){
+ test('deferred quote rechecks eligibility after holy days '+start,async()=>{
+  const f=fixture();await f.ready();
+  const at=new Date(start),release=nextAllowedOutboundTime(null,at);
+  assert.throws(()=>assertHolyDaySendAllowed(at));
+  assert.equal(release.toISOString().slice(0,10),end);
+  assert.doesNotThrow(()=>assertHolyDaySendAllowed(release));
+  assert.ok(await f.inspect(1));
+  f.payments.push({payment_status:'completed',amount:1});
+  assert.equal(await f.inspect(1),null);
+ });
+}
