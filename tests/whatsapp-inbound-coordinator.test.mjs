@@ -521,3 +521,16 @@ for(const action of ['assignment_approve','assignment_reject']){
   assert.equal(f.adminAlerts.length,action==='assignment_reject'?1:0);
  });
 }
+test('dashboard already saved same answer between admission and write',async()=>{
+ const f=fixture();
+ const service=f.client.asServiceRole.entities.EventService;
+ const get=service.get;
+ let reads=0;
+ service.get=async()=>{
+  if(++reads===2)f.service.supplier_statuses=JSON.stringify({'supplier-abc':'confirmed'});
+  return get();
+ };
+ assert.equal((await call(f,await signedEvent())).reason,'business_conflict');
+ assert.equal(f.stats.supplierWrites,0);
+ assert.equal(f.stats.recalc,0);
+});
