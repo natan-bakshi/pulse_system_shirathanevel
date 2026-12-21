@@ -67,7 +67,7 @@ export default function SupplierEventView(){
      </div>
      <div className="flex items-start gap-2 sm:col-span-2">
       <MapPin className="w-4 h-4 mt-0.5 text-gray-500 shrink-0"/>
-      <span><strong>{t('מיקום האירוע:')}</strong> {[e.location,e.city].filter(Boolean).join(' · ')||t('מיקום טרם נקבע')}</span>
+      <span><strong>{t('מיקום האירוע:')}</strong> {e.location||t('מיקום טרם נקבע')}</span>
      </div>
     </div>
    </section>
