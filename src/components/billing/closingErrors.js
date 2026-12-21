@@ -1,6 +1,9 @@
 // Friendly, purpose-specific public validation messages. Never soften the
 // signed agreement or turn an uncertain payment/send state into a retry prompt.
 const errors={
+ 'הקישור הזה בוטל כי הופקה גרסה חדשה יותר של ההסכם או קישור חדש. יש לפתוח את הקישור האחרון שקיבלתם מהמשרד.':'This link was cancelled because a newer agreement or link was issued. Please open the latest link from the office.',
+ 'יש לאמת מחדש את מספר הטלפון באמצעות אותו קישור.':'Please verify your phone again using this same link.',
+ 'מכסת האימות הזמנית מוצתה. ניתן לנסות שוב כעבור 24 שעות או לפנות למשרד.':'The temporary verification limit was reached. Try again in 24 hours or contact the office.',
  'יש להסיר את האזכור לחיוב חריג מהנוסח המותאם לפני שמירת הסכם ללא הרשאה זו.':'Remove the exceptional-charge reference from the customized wording before saving an agreement without that authorization.',
  'הקישור אינו זמין או בוטל':'This link is no longer available. Please ask the office for a new one.',
  'הקישור פג תוקף או שנדרש אימות מחדש':'The link has expired or needs a new verification. The office can help.',

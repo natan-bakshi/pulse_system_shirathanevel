@@ -193,13 +193,15 @@ test('readonly agreement diagnosis never sends a WhatsApp or leaks customer phon
 test('read-only diagnosis explains active private token cannot be reconstructed from the stored hash',async()=>{
  const x=fixture({phone:'+1 (516) 555-1234'});
  x.agreements[0].active=true;
- x.agreements[0].link_expires_at=new Date(Date.now()+86400_000).toISOString();
+ x.agreements[0].link_hash='private-value';
+ x.agreements[0].link_expires_at='2025-01-01';
  x.deliveries.push({id:'failed-previous',agreement_id:'agreement-aa123',kind:'invitation',
    state:'failed',key:'agreement-aa123:invitation:1'});
  const report=await inspectAgreementWhatsApp(x.scoped,x.root,'agreement-aa123');
  assert.equal(report.activeLink.issued,true);
  assert.equal(report.activeLink.tokenRecoverable,false);
- assert.ok(report.activeLink.expiresAt);
+ assert.equal(report.activeLink.expiresAt,null);
+ assert.ok(!JSON.stringify(report).includes('private-value'));
  assert.equal(report.messageSent,false);
  const safe=JSON.stringify(report);
  assert.ok(!safe.includes('15165551234'));

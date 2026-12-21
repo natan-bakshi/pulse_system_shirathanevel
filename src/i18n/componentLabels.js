@@ -302,7 +302,7 @@ export const componentLabels=Object.freeze({
   "לא התבצעה שליחה חוזרת. היעדר רשומה ישנה בתור אינו מוכיח שהודעה לא נמסרה. אישור ספק אינו אישור מסירה ללקוח.": "No repeat message was sent. An old queue record being absent does not prove the message was not delivered. Provider acceptance does not confirm customer delivery.",
   "קישור פרטי ללקוח": "Private Customer Link",
   "העתק": "Copy",
-  "הפקת קישור חדש מבטלת את הקישור וההפעלה הקודמים. תוקף הקישור שבעה ימים.": "Generating a new link invalidates the previous link and activation. The link is valid for seven days.",
+  "לקישור אין מגבלת זמן. הפקת קישור חדש או גרסה חדשה של ההסכם מבטלת את הקישור הקודם ואת ההתחברות דרכו.": "This link has no time limit. Issuing a new link or agreement version cancels the previous link and session.",
   "תשלום מקדמה בסך": "Deposit Payment of",
   "בבירור. מזהה:": "Under Review. ID:",
   "ברר ואמת מול הספק": "Investigate & Verify with Provider",
