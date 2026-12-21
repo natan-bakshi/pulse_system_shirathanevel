@@ -35,13 +35,13 @@ export function ExportDialog({ open, onOpenChange, exportOptions, setExportOptio
   );
 }
 
-export function PaymentDialog({ open, onOpenChange, paymentForm, setPaymentForm, onAddPayment, onUploadReceipt, uploadingReceipt, eventPrimaryCurrency, exchangeRate = 3.6 }) {
+export function PaymentDialog({ savingPayment=false, open, onOpenChange, paymentForm, setPaymentForm, onAddPayment, onUploadReceipt, uploadingReceipt, eventPrimaryCurrency, exchangeRate = 3.6 }) {
   const {t: uiTranslate}=useLanguage();
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={next=>{if(!savingPayment)onOpenChange(next);}}>
       <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader><DialogTitle>{uiTranslate("הוספת תשלום")}</DialogTitle></DialogHeader>
-        <div className="space-y-4">
+        <fieldset disabled={savingPayment} className="min-w-0 space-y-4">
           <div><Label>{uiTranslate("סכום")}</Label><Input type="number" value={paymentForm.amount} onChange={(e) => setPaymentForm({ ...paymentForm, amount: e.target.value })} placeholder="0" /></div>
           <div>
             <Label>{uiTranslate("מטבע")}</Label>
@@ -89,10 +89,10 @@ export function PaymentDialog({ open, onOpenChange, paymentForm, setPaymentForm,
               {paymentForm.receipt_image_url && <div className="flex items-center gap-2 text-sm text-green-600"><FileText className="h-4 w-4" /><span>{uiTranslate("אסמכתא הועלתה בהצלחה")}</span></div>}
             </div>
           </div>
-        </div>
+        </fieldset>
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>{uiTranslate("ביטול")}</Button>
-          <Button onClick={onAddPayment} disabled={uploadingReceipt}>{uiTranslate("הוסף תשלום")}</Button>
+          <Button type="button" disabled={savingPayment} variant="outline" onClick={() => onOpenChange(false)}>{uiTranslate("ביטול")}</Button>
+          <Button type="button" onClick={onAddPayment} disabled={uploadingReceipt||savingPayment} aria-busy={savingPayment}>{savingPayment?<span role="status" className="flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin"/>{uiTranslate("שומר...")}</span>:uiTranslate("הוסף תשלום")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

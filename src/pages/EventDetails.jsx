@@ -3,6 +3,7 @@ import { getEventFields, getEventContacts, prepareContacts, normalizeEventValues
 import { refreshEventStatus, refreshStoredCardPolicy } from '@/lib/eventStatus';
 import { newAssignmentRecipients, verifyAndRefreshAssignment } from '@/lib/assignmentWhatsAppGuarantee';
 import {withLegacySupplierReplyRevisions} from '../../base44/shared/legacySupplierReplyRevisions.ts';
+import { recordedPayment } from '../../base44/shared/paymentHistory.js';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useLocation, useNavigate, Navigate } from 'react-router-dom';
 import { base44 } from '@/api/base44Client';
@@ -275,11 +276,14 @@ function EventDetailsBody() {
 
   const shouldLoadPayments = isAdmin || isClient;
   
-  const { data: payments = [] } = useQuery({
+  const { data: paymentRecords = [] } = useQuery({
     queryKey: ['payments', eventId],
     queryFn: async () => user?.role === 'admin' ? base44.entities.Payment.filter({ event_id: eventId }) : (await base44.functions.invoke('clientEventFinance', { eventIds: [eventId] })).data.payments,
     enabled: !!eventId && !!user && shouldLoadPayments
   });
+  // Client finance already filters before projecting away private provider fields.
+  const payments = useMemo(() => isAdmin ? paymentRecords.filter(recordedPayment) : paymentRecords,
+    [paymentRecords, isAdmin]);
 
   const loading = eventLoading || servicesLoading;
   const billingEnabled = appSettings.find((item) => item.setting_key === 'billing_enabled')?.setting_value === 'true';
@@ -634,7 +638,7 @@ function EventDetailsBody() {
   }, [eventId, loadEventData]);
 
   const handleDeleteEvent = useCallback(async () => {
-    const confirmMessage = `⚠️ אזהרה חמורה! ⚠️\n\nהפעולה הזו תמחק לצמיתות את:\n• האירוע "${event.event_name}"\n• כל השירותים המשויכים (${eventServices.length} שירותים)\n• כל התשלומים (${payments.length} תשלומים)\n• כל הנתונים הקשורים לאירוע זה\n\nפעולה זו אינה הפיכה!\n\nהאם אתה בטוח לחלוטין שברצונך למחוק אירוע זה?`;
+    const confirmMessage = `⚠️ אזהרה חמורה! ⚠️\n\nהפעולה הזו תמחק לצמיתות את:\n• האירוע "${event.event_name}"\n• כל השירותים המשויכים (${eventServices.length} שירותים)\n• כל התשלומים (${paymentRecords.length} תשלומים)\n• כל הנתונים הקשורים לאירוע זה\n\nפעולה זו אינה הפיכה!\n\nהאם אתה בטוח לחלוטין שברצונך למחוק אירוע זה?`;
     
     if (!window.confirm(confirmMessage)) return;
     
@@ -649,7 +653,7 @@ function EventDetailsBody() {
       }
       
       // Delete all payments
-      for (const payment of payments) {
+      for (const payment of paymentRecords) {
         await base44.entities.Payment.delete(payment.id);
       }
       
@@ -662,7 +666,7 @@ function EventDetailsBody() {
       console.error("Failed to delete event:", error);
       alert(uiTranslate("שגיאה במחיקת האירוע. נסה שוב או פנה לתמיכה."));
     }
-  }, [event, eventServices, payments, eventId, navigate]);
+  }, [event, eventServices, paymentRecords, eventId, navigate]);
 
   const handleSaveEventDetails = useCallback(async () => {
     setIsSavingEventDetails(true);
@@ -817,7 +821,12 @@ function EventDetailsBody() {
     }
   }, []);
 
+  const paymentSaveRef = React.useRef(false);
+  const [savingPayment, setSavingPayment] = useState(false);
   const handleAddPayment = useCallback(async () => {
+    if (paymentSaveRef.current || uploadingReceipt) return;
+    paymentSaveRef.current = true;
+    setSavingPayment(true);
     try {
       const amount = parseFloat(paymentForm.amount);
       
@@ -847,11 +856,10 @@ function EventDetailsBody() {
         paymentData.receipt_image_url = paymentForm.receipt_image_url.trim();
       }
       
-      await base44.entities.Payment.create(paymentData);
-      await refreshStoredCardPolicy(event);
-
-      // Payment is not a manual decision to close. The server checks the closing requirements.
-      await refreshEventStatus(eventId);
+      const saved = await base44.entities.Payment.create(paymentData);
+      // Commit the server-confirmed row before background status reconciliation.
+      queryClient.setQueryData(['payments', eventId], (rows = []) =>
+        rows.some(row => row.id === saved.id) ? rows : [saved, ...rows]);
       
       setShowPaymentDialog(false);
       setPaymentForm({
@@ -863,13 +871,24 @@ function EventDetailsBody() {
         receipt_image_url: ''
       });
       
-      await loadEventData();
-      
+      void (async () => {
+        try { await refreshStoredCardPolicy(event); }
+        catch (error) { console.error('Payment saved, card refresh failed', error); }
+        try { await refreshEventStatus(eventId); }
+        catch (error) { console.error('Payment saved, status refresh failed', error); }
+        await Promise.all([loadEventData(),
+          queryClient.invalidateQueries({queryKey:['payments'],exact:true}),
+          queryClient.invalidateQueries({queryKey:['allPayments']})]);
+      })().catch(error => console.error('Payment saved, refresh failed', error));
     } catch (error) {
       console.error("Failed to add payment:", error);
-      alert("שגיאה בהוספת התשלום: " + (error.response?.data?.message || error.message || "שגיאת רשת"));
+      void queryClient.invalidateQueries({queryKey:['payments',eventId]});
+      alert(uiTranslate("שמירת התשלום לא אושרה. יש לבדוק את רשימת התשלומים לפני ניסיון נוסף."));
+    } finally {
+      paymentSaveRef.current = false;
+      setSavingPayment(false);
     }
-  }, [eventId, paymentForm, loadEventData, event]);
+  }, [eventId, paymentForm, loadEventData, event, uploadingReceipt, queryClient, uiTranslate]);
 
   const handleStartClearing = useCallback(async ({ amount, chargeType, mode, via, language, ...payer }) => {
     if (!amount || amount <= 0) { alert(uiTranslate("אין יתרה פתוחה לתשלום באירוע זה")); return; }
@@ -2294,7 +2313,7 @@ function EventDetailsBody() {
       />
 
       <ExportDialog open={showExportDialog} onOpenChange={setShowExportDialog} exportOptions={exportOptions} setExportOptions={setExportOptions} onConfirmExport={handleConfirmExport} />
-      <PaymentDialog open={showPaymentDialog} onOpenChange={setShowPaymentDialog} paymentForm={paymentForm} setPaymentForm={setPaymentForm} onAddPayment={handleAddPayment} onUploadReceipt={handleUploadReceipt} uploadingReceipt={uploadingReceipt} eventPrimaryCurrency={event?.primary_currency || 'ILS'} exchangeRate={(() => { const r = appSettings.find(s => s.setting_key === 'usd_ils_exchange_rate'); return r ? parseFloat(r.setting_value) || 3.6 : 3.6; })()} />
+      <PaymentDialog savingPayment={savingPayment} open={showPaymentDialog} onOpenChange={setShowPaymentDialog} paymentForm={paymentForm} setPaymentForm={setPaymentForm} onAddPayment={handleAddPayment} onUploadReceipt={handleUploadReceipt} uploadingReceipt={uploadingReceipt} eventPrimaryCurrency={event?.primary_currency || 'ILS'} exchangeRate={(() => { const r = appSettings.find(s => s.setting_key === 'usd_ils_exchange_rate'); return r ? parseFloat(r.setting_value) || 3.6 : 3.6; })()} />
       {showClearingDialog && (
         <React.Suspense fallback={null}>
           <ClearingPaymentDialog open onOpenChange={setShowClearingDialog} event={event} balance={Math.max(0, Number(financials.balance) || 0)} totalPaid={Number(financials.totalPaid) || 0} settings={billingSettings} isAdmin={isAdmin} onStart={handleStartClearing} loading={isStartingClearing} initialMode={clearingMode} contacts={getEventContactList(event)} linkResult={paymentLinkResult} onResetLinkResult={() => setPaymentLinkResult(null)} />

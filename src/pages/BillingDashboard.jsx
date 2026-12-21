@@ -4,6 +4,7 @@ import { base44 } from "@/api/base44Client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { CreditCard, FileText, Landmark, Loader2 } from "lucide-react";
 import FinancialDocumentsTable from "@/components/billing/FinancialDocumentsTable";
+import { recordedPayment } from "../../base44/shared/paymentHistory.js";
 import GeneralPaymentsTable from "@/components/billing/GeneralPaymentsTable";
 import BillingActionButtons from "@/components/billing/BillingActionButtons";
 import { getEventContactList } from "@/lib/eventContactList";
@@ -45,7 +46,7 @@ export default function BillingDashboard() {
   const { data: documents = [], isLoading } = useQuery({ queryKey: ["financialDocuments"], queryFn: () => base44.entities.FinancialDocument.list(), ...cache });
   const { data: events = [] } = useQuery({ queryKey: ["events"], queryFn: () => base44.entities.Event.list(), ...cache });
   const { data: settingRecords = [] } = useQuery({ queryKey: ["appSettings"], queryFn: () => base44.entities.AppSettings.list(), ...cache });
-  const { data: generalPayments = [] } = useQuery({ queryKey: ["generalPayments"], queryFn: () => base44.entities.Payment.filter({ charge_type: "general" }, "-payment_date"), ...cache });
+  const { data: generalPayments = [] } = useQuery({ queryKey: ["generalPayments"], select: rows => rows.filter(recordedPayment), queryFn: () => base44.entities.Payment.filter({ charge_type: "general" }, "-payment_date"), ...cache });
 
   // נתוני היתרות הפתוחות נטענים רק כשנכנסים ללשונית הדוחות.
   const reportsActive = tab === "reports";

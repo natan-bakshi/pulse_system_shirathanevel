@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
+import { recordedPayment } from '../../shared/paymentHistory.js';
 import { getClientContacts } from '../../shared/eventFields.js';
 
 export default async function(req) {
@@ -21,7 +22,7 @@ export default async function(req) {
       );
       if(!allowed)continue;
       let batch=await client.entities.Payment.filter({event_id:id},'-created_date',500);
-      payments.push(...batch.map(p=>({id:p.id,event_id:p.event_id,amount:p.amount,currency:p.currency,converted_amount:p.converted_amount,payment_date:p.payment_date,payment_method:p.payment_method,payment_status:p.payment_status,notes:p.notes,receipt_image_url:p.receipt_image_url,stored_card_operation_id:p.stored_card_operation_id})));
+      payments.push(...batch.filter(recordedPayment).map(p=>({id:p.id,event_id:p.event_id,amount:p.amount,currency:p.currency,converted_amount:p.converted_amount,payment_date:p.payment_date,payment_method:p.payment_method,payment_status:p.payment_status,notes:p.notes,receipt_image_url:p.receipt_image_url,stored_card_operation_id:p.stored_card_operation_id})));
       if(includeDocuments){
         batch=await client.entities.FinancialDocument.filter({linked_event_id:id},'-created_date',500);
         documents.push(...batch.map(d=>({id:d.id,linked_event_id:d.linked_event_id,document_type:d.document_type,document_number:d.document_number,status:d.status,total:d.total,issue_date:d.issue_date,pdf_original_url:d.pdf_original_url,pdf_certified_url:d.pdf_certified_url,is_detached_from_event:d.is_detached_from_event})));

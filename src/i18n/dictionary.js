@@ -259,6 +259,7 @@ export const interfaceLabels = Object.freeze({
   'שעת התייצבות לספק': 'Supplier Arrival Time',
   'תיאור לשירות (ספציפי לאירוע)': 'Service Description (Event-specific)',
   'שומר...': 'Saving…',
+  'שמירת התשלום לא אושרה. יש לבדוק את רשימת התשלומים לפני ניסיון נוסף.': 'Payment save was not confirmed. Check the payment list before trying again.',
   'הערות ללקוח (יופיעו בהצעת מחיר)': 'Client Notes (Visible in Quote)',
   'פרטי נסיעה (נקודות איסוף ועצירה)': 'Transport Details (Pickup & Drop-off Stops)',
   'שעה': 'Time',
