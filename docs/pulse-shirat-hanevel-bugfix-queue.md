@@ -382,3 +382,9 @@
 ### 2026-12-21 — Supplier reconfirmation and accessibility
 - A pending current supplier arrival request with an explicit unchanged arrival time survives a different general start time. Preserve date, supplier, revision and pending checks. Repeated decisions after resolution conflict. 1400 Node tests passed without live messages.
 - NagishLi 2.3 local distribution and jQuery 3.7.1. Public /AccessibilityStatement reads only the statement through accessibilityStatement. SettingsPage?tab=accessibility uses existing creator access and AppSettings admin writes. Default email from TermsPopup. Mobile and desktop checks with simulated public data. No full AA audit performed.
+
+### 2026-12-21 — Agreement access and WhatsApp verification
+- Current private agreement links no longer time out, including legacy active links. Replacement invalidates previous tokens and sessions. Superseded agreements display a replacement notice. Explicit cancellation remains separate. Protected operations still need an authenticated session (48 hours). Payment and hosted card expiry unchanged.
+- Retain 10-minute codes, 60-second cooldown and 3 sends / 5 attempts per 24-hour verification window. Use unique revision keys and reject obsolete queued invitations and codes.
+- Green agreement OTP messages include a native copy button when a unique six-digit code is present. Keep visible text. Only definite 400/403 refusal falls back to plain text. No second send on uncertainty.
+- Completed missing accessibility UI translations found by regression tests. 1404 Node tests and Vite build passed. Mocked provider only, no live messages, payments or signatures.
