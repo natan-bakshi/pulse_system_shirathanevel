@@ -91,7 +91,7 @@ export async function preflightWhatsAppAssignmentResponse(input:{
    senderAccountId:signed.senderAccountId,providerEventId:input.providerEventId,
    providerMessageId:input.originalProviderMessageId,action:signed.action
   });
-  const historicalOnly=(reason:string)=>({admissible:false,reason,
+  const historicalOnly=(reason:string)=>({admissible:false,reason,sourceType:job.source_type,
    verifiedReplayCandidate:receipt,
    // A signed, current-revision button on a resolved assignment may be
    // durably rejected and ACKed, NEVER applied as a new business decision.

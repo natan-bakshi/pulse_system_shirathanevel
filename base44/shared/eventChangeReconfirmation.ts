@@ -166,5 +166,10 @@ export function reconfirmationMatchesEvent(service:any,event:any,requireResolved
   return true;
  }
  return p.length===3&&service.supplier_arrival_time===p[0]&&
-  event.event_date===p[1]&&(event.event_time||'')===p[2];
+  event.event_date===p[1]&&((event.event_time||'')===p[2]||
+   // The supplier saw the explicit arrival time. Filling a previously blank
+   // general start time does not replace that arrival instruction.
+   (requireResolved&&p[2]===''&&/^([01]\d|2[0-3]):[0-5]\d$/.test(p[0])&&
+    /^([01]\d|2[0-3]):[0-5]\d$/.test(event.event_time||'')&&
+    event.date_change_pending_action!==true));
 }
