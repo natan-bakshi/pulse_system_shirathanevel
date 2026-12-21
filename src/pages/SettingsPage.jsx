@@ -1,3 +1,4 @@
+import {FollowupSettings} from "@/components/quotes/QuoteFollowup";
 import React, { useState, useEffect, useCallback } from "react";
 import { base44 } from "@/api/base44Client";
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -653,6 +654,7 @@ export default function SettingsPage() {
                 </TabsContent>
 
                 <TabsContent value="notifications" className="mt-6 space-y-6">
+                    <FollowupSettings />
                     <NotificationManagementTab />
                 </TabsContent>
 

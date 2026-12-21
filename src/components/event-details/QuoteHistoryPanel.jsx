@@ -1,3 +1,4 @@
+import {SendTrackedQuote} from "@/components/quotes/QuoteFollowup";
 import React, { useState, useRef, useCallback } from "react";
 import { base44 } from "@/api/base44Client";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -264,6 +265,7 @@ export default function QuoteHistoryPanel({ eventId, quoteHistory = [], onClose,
   return (
     <>
       {/* Compact inline list */}
+      <SendTrackedQuote eventId={eventId} quote={sorted[0]} />
       <div className="py-1">
         <div className="px-2 py-1.5 text-xs font-semibold text-gray-500 border-b border-gray-100">
           {uiTranslate("היסטוריה (")}{sorted.length})
