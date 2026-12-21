@@ -40,6 +40,7 @@
     },
     "superseded_by_id": {"type": "string"},
     "link_issued_revision": {"type": "number"},
+    "otp_issued_revision": {"type": "number"},
     "otp_window_started_at": {"type": "string"},
     "link_expires_at": {
       "type": "string"

@@ -281,6 +281,7 @@ async function isStillRelevant(client:any,job:any):Promise<boolean> {
       if(!agreement?.active)return false;
       const issued=agreement.link_issued_revision;
       if(issued&&invitation&&key!==prefix+'invitation:'+issued)return false;
+      if(!invitation&&agreement.otp_issued_revision&&key!==prefix+'otp:'+agreement.otp_issued_revision)return false;
       if(!invitation&&(!agreement.otp_hash||Date.parse(agreement.otp_expires_at)<=Date.now()))return false;
     }
   }

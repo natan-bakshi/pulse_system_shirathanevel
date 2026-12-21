@@ -229,7 +229,7 @@ export default Deno.serve(async req=>{
      if(limits.otp_sends>=3||limits.otp_attempts>=5)throw new AgreementError(quotaMessage,429);
      if(a.otp_sent_at&&Date.now()-Date.parse(a.otp_sent_at)<60000)throw new AgreementError("ניתן לשלוח קוד נוסף לאחר דקה",429);
      const n=crypto.getRandomValues(new Uint32Array(1))[0]%1000000,code=String(n).padStart(6,"0");
-     await client.entities.EventAgreement.update(a.id,{...limits,otp_hash:await digest(a.id+":"+code),otp_sent_at:new Date().toISOString(),otp_expires_at:new Date(Date.now()+600000).toISOString(),otp_sends:limits.otp_sends+1});
+     await client.entities.EventAgreement.update(a.id,{...limits,otp_issued_revision:a.revision,otp_hash:await digest(a.id+":"+code),otp_sent_at:new Date().toISOString(),otp_expires_at:new Date(Date.now()+600000).toISOString(),otp_sends:limits.otp_sends+1});
      const otpLanguage=body.language==='en'&&a.snapshot?.translations?.en?.terms?.trim()?'en':
       (body.language==='he'?'he':(a.notifications?.language||a.snapshot.message_language));
      await deliver(client,a,"verification",a.id+":otp:"+a.revision,renderClosingMessage(await settings(client),"otp",otpLanguage,{code,customer_name:a.recipient_name,event_name:a.snapshot.event_name},a.snapshot),null,{},base44);

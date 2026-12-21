@@ -77,6 +77,8 @@ async function routeWhatsApp(client, entry) {
   if(resolveHolyDayDelay().shouldDelay) return enqueueWhatsApp(client, entry, control, true);
   const receipt=await sendWhatsAppTransport({
     chat_id:entry.chatId,message_type:entry.messageType,
+    ...(entry.context?.sourceType==='agreement'?{source_type:'agreement',
+      source_id:entry.context.sourceId,idempotency_key:entry.context.idempotencyKey}:{}),
     message_text:entry.messageText||'',document_url:entry.documentUrl||'',
     file_uri:entry.fileUri||'',file_name:entry.fileName||'',caption:entry.caption||''
   },provider,client);
@@ -312,6 +314,22 @@ export async function sendWhatsAppTransport(job, provider, client,
       job.interactive_qa_required===true);
   }
   if(provider==='wasender')return sendWasenderTextToChat(chatId,text);
+  // Derive only from this OTP message, never persist a separate plaintext code.
+  if(job.source_type==='agreement'&&job.source_id&&job.message_type==='text'&&
+     job.idempotency_key?.startsWith(job.source_id+':otp:')){
+    const codes=[...new Set(text.match(/(?<![0-9])[0-9]{6}(?![0-9])/g)||[])];
+    if(codes.length===1){
+      const buttonText=/[א-ת]/.test(text)?'העתקת קוד':'Copy code';
+      try{
+        return await callGreenApi('sendInteractiveButtons',{chatId,body:text,
+          buttons:[{type:'copy',buttonId:'agreement_otp_copy',buttonText,copyCode:codes[0]}]});
+      }catch(error){
+        // Never resend after a timeout, missing receipt or ambiguous result.
+        if(error?.deliveryUncertain!==false||![400,403].includes(error?.errorCode))throw error;
+        return callGreenApi('sendMessage',{chatId,message:text});
+      }
+    }
+  }
   // This is a text-only, per-template owner opt-in. Interactive messages
   // above already returned and can NEVER acquire quotedMessageId.
   // If proof is unavailable we still send the original text exactly once.
