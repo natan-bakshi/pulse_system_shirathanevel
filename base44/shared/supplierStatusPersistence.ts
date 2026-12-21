@@ -81,7 +81,7 @@ export async function persistAuthorizedSupplierStatus(serviceClient:any,input:{
     if(!eligibleEventChangeReconfirmation(row,input.expectedSourceType||'',
         supplierId,input.expectedRevision||''))throw issue('stale_reconfirmation',409);
     const changedEvent=await entities.Event.get(row.event_id).catch(()=>null);
-    if(!reconfirmationMatchesEvent(row,changedEvent,true))
+    if(!reconfirmationMatchesEvent(row,changedEvent,true,true))
      throw issue('stale_reconfirmation',409);
    }else{
     const revision=whatsappRevisionEligibility(row,supplierId,input.expectedRevision||'');
@@ -93,6 +93,9 @@ export async function persistAuthorizedSupplierStatus(serviceClient:any,input:{
   if(source==='admin'&&(!['pending','confirmed','rejected'].includes(String(input.expectedStatus||''))||
      (statuses[supplierId]||'pending')!==input.expectedStatus))
    throw issue('stale_admin_assignment_status',409);
+  // A dashboard decision can win between admission and this CAS, even for the same answer.
+  if(source==='whatsapp'&&(statuses[supplierId]??'pending')!=='pending')
+   throw issue('stale_or_invalid_supplier_transition',409);
   const transition=supplierTransition(statuses[supplierId],newStatus,source==='whatsapp');
   if(!transition.allowed)throw issue('stale_or_invalid_supplier_transition',409);
   let notes:Record<string,string>|null=null;

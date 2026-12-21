@@ -91,7 +91,7 @@ export async function preflightWhatsAppAssignmentResponse(input:{
    senderAccountId:signed.senderAccountId,providerEventId:input.providerEventId,
    providerMessageId:input.originalProviderMessageId,action:signed.action
   });
-  const historicalOnly=(reason:string)=>({admissible:false,reason,sourceType:job.source_type,
+  const historicalOnly=(reason:string)=>({admissible:false,reason,
    verifiedReplayCandidate:receipt,
    // A signed, current-revision button on a resolved assignment may be
    // durably rejected and ACKed, NEVER applied as a new business decision.
@@ -112,7 +112,7 @@ export async function preflightWhatsAppAssignmentResponse(input:{
   if(!rev.allowed)return historicalOnly(rev.reason);
   if(isChange){
    const event=await db.Event.get(service.event_id).catch(()=>null);
-   if(!reconfirmationMatchesEvent(service,event,true))
+   if(!reconfirmationMatchesEvent(service,event,true,true))
     return historicalOnly('stale_reconfirmation');
   }
   if(!supplierPending(service,signed.supplierId))

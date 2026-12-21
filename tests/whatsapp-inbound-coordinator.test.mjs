@@ -9,11 +9,11 @@ const signingSecret='internal-inbound-test-signing-key-very-long-123';
 const webhookSecret='green-webhook-secret-for-unit-tests-very-long';
 const instance='9903183013';
 const fresh=()=>Date.now();
-async function signedEvent(action='assignment_approve',providerEventId='incoming-green-123'){
+async function signedEvent(action='assignment_approve',providerEventId='incoming-green-123',revision='r2'){
  const now=fresh();
  const actionToken=await createSignedWhatsAppAction({
   binding:{companyId:'shirat_hanevel',eventServiceId:'service-abc',
-   supplierId:'supplier-abc',revision:'r2',outboxJobId:'outbox-abc',
+   supplierId:'supplier-abc',revision,outboxJobId:'outbox-abc',
    provider:'green',senderAccountId:instance,action,
    expiresAt:new Date(now+60*60*1000).toISOString()},
   secret:signingSecret,nonce:'nonce-123456789abcdef',issuedAt:now
@@ -496,33 +496,28 @@ test('end-to-end synthetic Green button rejection materializes the configured of
  assert.equal(inApps.length,2);
  assert.equal(whatsapps.length,2);
 });
-test('same retired supplier revision confirms without another write or alert',async()=>{
- for(const revision of ['r2','r3']){
+
+for(const action of ['assignment_approve','assignment_reject']){
+ test('new arrival request after original approval accepts one pending decision: '+action,async()=>{
   const f=fixture();
-  f.service.assignment_intent_mode=null;
-  f.service.supplier_statuses=JSON.stringify({'supplier-abc':'confirmed'});
-  f.service.supplier_assignment_reply_revisions=JSON.stringify({'supplier-abc':'retired:'+revision});
-  const result=await call(f,await signedEvent());
-  assert.equal(result.reason,revision==='r2'?'already_applied':'business_conflict');
-  assert.equal(f.stats.supplierWrites,0);
-  assert.equal(f.adminAlerts.length,0);
- }
-});
-test('arrival approval with later filled general start time, repeated press and conflicting press',async()=>{
- const f=fixture();
- f.job.source_type='arrival_time_change';
- f.job.idempotency_key='assignment-transition-v1:arrival_notify:'+'a'.repeat(64);
- f.service.supplier_arrival_time='10:45';
- f.service.supplier_reconfirmation_context=JSON.stringify({version:1,kind:'arrival_notify',
-  eventServiceId:f.service.id,eventId:f.service.event_id,revision:'r2',supplierIds:[f.supplier.id],
-  fingerprint:JSON.stringify(['10:45','2026-12-21',''])});
- f.client.asServiceRole.entities.Event={get:async id=>({id,event_date:'2026-12-21',event_time:'11:00'})};
- assert.equal((await call(f,await signedEvent())).reason,'applied');
- assert.equal((await call(f,await signedEvent('assignment_approve','second-press'))).reason,'already_applied');
- assert.equal((await call(f,await signedEvent('assignment_reject','third-press'))).reason,'business_conflict');
- f.service.supplier_arrival_time='12:00';
- assert.equal((await call(f,await signedEvent('assignment_approve','fourth-press'))).reason,'business_conflict');
- assert.equal(f.stats.supplierWrites,1);
- assert.equal(f.stats.recalc,1);
- assert.equal(f.adminAlerts.length,0);
-});
+  assert.equal((await call(f,await signedEvent())).reason,'applied');
+  f.job.source_type='arrival_time_change';
+  f.job.idempotency_key='assignment-transition-v1:arrival_notify:'+'a'.repeat(64);
+  f.job.assignment_revision='r3';
+  f.job.provider_message_id='3EB0NEWARRIVAL';
+  f.service.supplier_statuses=JSON.stringify({'supplier-abc':'pending'});
+  f.service.supplier_arrival_time='10:45';
+  f.service.supplier_reconfirmation_context=JSON.stringify({version:1,kind:'arrival_notify',
+   eventServiceId:f.service.id,eventId:f.service.event_id,revision:'r3',supplierIds:[f.supplier.id],
+   fingerprint:JSON.stringify(['10:45','2026-12-21',''])});
+  f.client.asServiceRole.entities.Event={get:async id=>({id,event_date:'2026-12-21',event_time:'11:00'})};
+  const press=async(a,id)=>call(f,{...await signedEvent(a,id,'r3'),originalProviderMessageId:f.job.provider_message_id});
+  assert.equal((await press(action,'new-decision')).reason,'applied');
+  assert.equal(JSON.parse(f.service.supplier_statuses)[f.supplier.id],action==='assignment_approve'?'confirmed':'rejected');
+  for(const a of ['assignment_approve','assignment_reject'])
+   assert.equal((await press(a,'repeat-'+a)).reason,'business_conflict');
+  assert.equal(f.stats.supplierWrites,2);
+  assert.equal(f.stats.recalc,2);
+  assert.equal(f.adminAlerts.length,action==='assignment_reject'?1:0);
+ });
+}

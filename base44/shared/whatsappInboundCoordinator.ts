@@ -7,37 +7,11 @@
 import {preflightWhatsAppAssignmentResponse} from './whatsappInboundAdmission.ts';
 import {registerVerifiedInboundReceipt,claimPendingInboundReceipt,
  finishInboundReceipt,inspectVerifiedInboundReplay} from './whatsappInboundInbox.ts';
-import {persistAuthorizedSupplierStatus,whatsappRevisionEligibility} from './supplierStatusPersistence.ts';
+import {persistAuthorizedSupplierStatus} from './supplierStatusPersistence.ts';
 import {wakeExistingCalendarSyncAfterSupplierDecision} from './calendarSyncStatusWake.ts';
 import {enqueueVerifiedButtonFeedback} from './whatsappButtonFeedback.ts';
 import {assignmentDecisionForAction} from './whatsappInteractiveActionRegistry.ts';
 import {notifyManagersOfSupplierRejection} from './supplierRejectionAlert.ts';
-
-import {parseLegacySupplierReplyRevisions} from './legacySupplierReplyRevisions.ts';
-import {supplierAssigned} from './whatsappSupplierTransition.ts';
-import {matchesReconfirmationRevision,reconfirmationMatchesEvent} from './eventChangeReconfirmation.ts';
-
-// Authenticated conflicts only. Never authorize a write from this check.
-async function sameRecordedDecision(db:any,record:any,source:string){
- try{
-  const row=await db.EventService.get(record.eventServiceId);
-  const id=record.supplierId;
-  if(!row||row.id!==record.eventServiceId||row.is_external===true||
-     !supplierAssigned(row.supplier_ids,id))return false;
-  const statuses=typeof row.supplier_statuses==='string'?JSON.parse(row.supplier_statuses):row.supplier_statuses;
-  const decision=assignmentDecisionForAction(record.action);
-  if(!decision||statuses?.[id]!==decision)return false;
-  if(source==='assignment_new'){
-   if(row.assignment_intent_mode)
-    return whatsappRevisionEligibility(row,id,record.revision).allowed;
-   return parseLegacySupplierReplyRevisions(row.supplier_assignment_reply_revisions)[id]==='retired:'+record.revision;
-  }
-  if(!['assignment_update','arrival_time_change'].includes(source))return false;
-  if(!matchesReconfirmationRevision(row,
-    source,id,record.revision))return false;
-  return reconfirmationMatchesEvent(row,await db.Event.get(row.event_id),true);
- }catch{return false;}
-}
 
 const preflightRefused=(reason:string)=>({status:'refused',reason,
  providerCalls:0,supplierWritesAuthorized:false});
@@ -152,20 +126,19 @@ export async function processVerifiedWhatsAppAssignmentResponse(input:{
    providerCalls:0,supplierWritesAuthorized:false};
 
  if(safeLateActionReceipt){
-  const same=await sameRecordedDecision(input.client.asServiceRole.entities,record,
-   'sourceType' in admission?admission.sourceType:'');
-  const outcome=same?'applied':'rejected';
-  const resultCode=same?'already_applied':'business_conflict';
+  // A verified but late, different button press is a durable *business*
+  // rejection, not a second decision. ACK only after terminal receipt CAS.
   try{
    const done=await finishInboundReceipt(input.client,{
     receiptId:registered.id,receiptKey:registered.receiptKey,
-    claimOwner:input.claimOwner,outcome,resultCode,
+    claimOwner:input.claimOwner,outcome:'rejected',
+    resultCode:'business_conflict',
     feedbackSigningSecret:input.providerEvent.actionSigningSecret
    });
    if(done?.finalized){
     await feedbackAfterVerifiedTerminal(input.client,registered.id,
      input.providerEvent.actionSigningSecret);
-    return {status:outcome,reason:resultCode,
+    return {status:'rejected',reason:'business_conflict',
      providerCalls:0,supplierWritesAuthorized:false};
    }
   }catch{}
@@ -215,10 +188,7 @@ export async function processVerifiedWhatsAppAssignmentResponse(input:{
    'assignment_changed_concurrently','supplier_not_assigned',
    'external_service','invalid_assignment','stale_reconfirmation','invalid_supplier_status_record',
    'invalid_decline_history']);
-  if(known.has(code)&&admission.admissible&&
-      await sameRecordedDecision(input.client.asServiceRole.entities,record,admission.sourceType)){
-   outcome='applied';resultCode='already_applied';
-  }else if(known.has(code)){
+  if(known.has(code)){
    outcome='rejected';resultCode=code==='supplier_not_assigned'?'not_assigned':
     'business_conflict';
   }

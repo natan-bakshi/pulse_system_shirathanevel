@@ -86,16 +86,12 @@ export function isEventChangeStatusReset(oldRow:any,newRow:any,supplierId:string
  const after=parseStatus(newRow)[supplierId];
  return !!before&&before!=='pending'&&after==='pending';
 }
-export function matchesReconfirmationRevision(service:any,sourceType:string,supplierId:string,revision:string):boolean {
+export function eligibleEventChangeReconfirmation(service:any,sourceType:string,supplierId:string,revision:string):boolean {
  const marker=parseEventChangeReconfirmation(service?.supplier_reconfirmation_context);
  if(!marker||marker.eventServiceId!==service.id||marker.eventId!==service.event_id||
   SOURCES[marker.kind]!==sourceType||marker.revision!==revision||
   !marker.supplierIds.includes(supplierId)||service.is_external===true||
   !parseIds(service.supplier_ids).includes(supplierId))return false;
- return true;
-}
-export function eligibleEventChangeReconfirmation(service:any,sourceType:string,supplierId:string,revision:string):boolean {
- if(!matchesReconfirmationRevision(service,sourceType,supplierId,revision))return false;
  try{
   const map=typeof service.supplier_statuses==='string'?
    JSON.parse(service.supplier_statuses):service.supplier_statuses;
@@ -149,7 +145,7 @@ export async function checkEventChangeButtonCandidate(service:any,job:any){
   return refused('reconfirmation_business_key_mismatch');
  return {allowed:true,reason:'exact_reconfirmation_transition',revision:marker.revision};
 }
-export function reconfirmationMatchesEvent(service:any,event:any,requireResolved=false):boolean{
+export function reconfirmationMatchesEvent(service:any,event:any,requireResolved=false,inbound=false):boolean{
  const marker=parseEventChangeReconfirmation(service?.supplier_reconfirmation_context);
  if(!marker||!event||event.id!==marker.eventId)return false;
  let p:any;
@@ -171,9 +167,6 @@ export function reconfirmationMatchesEvent(service:any,event:any,requireResolved
  }
  return p.length===3&&service.supplier_arrival_time===p[0]&&
   event.event_date===p[1]&&((event.event_time||'')===p[2]||
-   // The supplier saw the explicit arrival time. Filling a previously blank
-   // general start time does not replace that arrival instruction.
-   (requireResolved&&p[2]===''&&/^([01]\d|2[0-3]):[0-5]\d$/.test(p[0])&&
-    /^([01]\d|2[0-3]):[0-5]\d$/.test(event.event_time||'')&&
-    event.date_change_pending_action!==true));
+   // Arrival notices show the explicit supplier time instead of the general start.
+   (inbound&&typeof p[0]==='string'&&p[0].trim().length>0));
 }
