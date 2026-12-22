@@ -76,6 +76,8 @@ export default async function(req) {
     } else {
       event = await base44.entities.Event.get(eventId);
       if (!event) return Response.json({ error: "האירוע לא נמצא" }, { status: 404 });
+      if(statementMode&&(event.stored_card_qa_only||event.whatsapp_buttons_qa_fixture))return Response.json({error:"לא ניתן להכין קישור סליקה אמיתי לאירוע בדיקה"},{status:409});
+      if(!statementMode&&event.statement_link_claim&&Date.now()-Number(event.statement_link_claim.split(":")[0])<600000)return Response.json({error:"הכנת קישור לתשלום כבר בטיפול. יש לרענן."},{status:409});
       if(statementMode){
         // Token-scoped CAS serializes explicit statement link creation, even for
         // events without a linked stored-card customer. Never retry a pending attempt.

@@ -94,7 +94,7 @@ export function buildAccountStatement({event,services=[],payments=[],config={},c
  const paymentRows=[...regular].sort(paymentsByDate).map(paymentRow);
  const separatePayments=paid.filter(p=>p.charge_type==='exceptional').sort(paymentsByDate).map(paymentRow);
  const {rows,pricingNote}=addRows(event,sorted,catalog,packages,exchangeRate,vatRate);
- const {state,link}=findStatementLink(payments,financials,config,now);
+ const {state,link}=findStatementLink(payments,financials,event.stored_card_qa_only||event.whatsapp_buttons_qa_fixture?{...config,invoice4u_env:'qa'}:config,now);
  const bankDetails=financials.balance>0?String(config.company_bank_details||'').trim():'';
  const mixed=sorted.some(s=>s.currency&&s.currency!==currency)||paid.some(p=>p.currency&&p.currency!==currency);
  const title=line(event.event_name||getEventDisplayName(event));
@@ -135,9 +135,9 @@ export function accountStatementText(m){
    if(m.link.expiresAt)lines.push('תוקף הקישור: '+date(m.link.expiresAt));
   }
   if(m.bankDetails)lines.push('','להעברה בנקאית:',m.bankDetails);
-  lines.push('','אם כבר העברתם תשלום מאז הפקת הסיכום, אין צורך לשלם שוב. נשמח לבדוק ולעדכן.');
+  lines.push('','אם העברתם תשלום מאז הפקת הסיכום, נשמח לעדכן את היתרה לפני תשלום נוסף.');
  }
- lines.push('','תודה רבה,',m.business);
+ lines.push('','תודה רבה,',m.business,'','סיכום מידע בלבד; אינו חשבונית או קבלה.');
  // Keep deliberate blank lines but remove absent metadata.
  return lines.filter((v,i)=>v||i>4).join('\n').replace(/\n{3,}/g,'\n\n');
 }
@@ -162,7 +162,7 @@ export function accountStatementHtml(m){
   (m.summary.balance>0&&(m.link||m.bankDetails)?'<section class="pay"><h2>אפשרויות תשלום</h2>'+
     (m.link?'<a class="button" href="'+esc(m.link.url)+'">לתשלום מאובטח</a>'+(m.link.fee>0?'<p>'+esc(m.link.feeLabel||'עמלת סליקה')+': '+amount(m.link.fee)+' · סה״כ בכרטיס: '+amount(m.link.chargeTotal)+'</p>':'')+(m.link.expiresAt?'<small>תוקף הקישור: '+esc(date(m.link.expiresAt))+'</small>':''):'')+
     (m.bankDetails?'<p><strong>העברה בנקאית</strong></p><div class="bank">'+esc(m.bankDetails)+'</div>':'')+'</section>':'')+
-  '<div class="foot">'+(m.summary.balance>0?'אם כבר העברתם תשלום מאז הפקת הסיכום, אין צורך לשלם שוב. נשמח לבדוק ולעדכן.<br>':'')+'תודה רבה, '+esc(m.business)+'</div></body></html>';
+  '<div class="foot">'+(m.summary.balance>0?'אם העברתם תשלום מאז הפקת הסיכום, נשמח לעדכן את היתרה לפני תשלום נוסף.<br>':'')+'תודה רבה, '+esc(m.business)+'<br>סיכום מידע בלבד; אינו חשבונית או קבלה.</div></body></html>';
 }
 export async function statementRevision(model){
  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(model)));
