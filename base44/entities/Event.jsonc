@@ -2,6 +2,7 @@
   "name": "Event",
   "type": "object",
   "properties": {
+    "statement_link_claim": {"type":"string","description":"Internal transient account-statement hosted link reservation", "rls":{"read":{"user_condition":{"role":"admin"}}}},
     "lead_owner_id": {"type": "string", "description": "Staff member responsible for acquiring the lead", "rls": {"read": {"user_condition": {"role": "admin"}}}},
     "lead_closed_by_id": {"type": "string", "description": "Staff member credited when the event was closed", "rls": {"read": {"user_condition": {"role": "admin"}}}},
     "lead_handler_id": {"type": "string", "description": "Current staff member responsible for the event", "rls": {"read": {"user_condition": {"role": "admin"}}}},

@@ -6,6 +6,9 @@ import { HOSTED_INVOICE_MODE } from "../../shared/hostedPaymentInvoice.ts";
 import { sendWhatsAppText } from "../../shared/whatsappSend.ts";
 import {whatsappEnqueueReceiptState,isWhatsAppEnqueueConfirmed} from "../../shared/whatsappReceipt.ts";
 
+import {recordedPayment} from "../../shared/paymentHistory.js";
+import {readAll} from "../../shared/eventReadiness.ts";
+import {findStatementLink,statementServices} from "../../shared/accountStatement.js";
 import { reserveHostedPayment } from "../../shared/storedCards.ts";
 import {customerMessageTemplate,formatCustomerMessage,customerBusinessName} from '../../shared/customerMessageTone.ts';
 
@@ -19,6 +22,7 @@ function renderLinkMessage(config, values, language = "he") {
 }
 
 export default async function(req) {
+  let statementClaim=null,statementDb=null;
   try {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
@@ -27,8 +31,10 @@ export default async function(req) {
     // שפת הסליקה והמסמך שיופק - עברית כברירת מחדל.
     const docLanguage = language === "en" ? "en" : "he";
     // mode='link' - יצירת קישור לדף תשלום ושליחתו ללקוח, במקום הפניה מיידית.
-    const isLinkMode = mode === "link";
-    const settings = await base44.asServiceRole.entities.AppSettings.list();
+    const statementMode=mode==="statement_link";
+    if(statementMode&&(user.role!=="admin"||!eventId||chargeType!=="regular"))return Response.json({error:"Forbidden"},{status:403});
+    const isLinkMode = mode === "link"||statementMode;
+    const settings = statementMode?await readAll(base44.asServiceRole.entities.AppSettings):await base44.asServiceRole.entities.AppSettings.list();
     const config = Object.fromEntries(settings.map((item) => [item.setting_key, item.setting_value]));
     if (config.billing_enabled !== "true") return Response.json({ error: "מודול החיוב אינו פעיל" }, { status: 403 });
     const isAdmin = user.role === "admin";
@@ -44,7 +50,8 @@ export default async function(req) {
     const linkChannels = isLinkMode ? (sendLink?.via === "both" ? ["whatsapp", "email"] : [sendLink?.via]).filter(Boolean) : [];
     const linkPhone = String(sendLink?.phone || payer?.phone || "").trim();
     const linkEmail = String(sendLink?.email || payer?.email || "").trim();
-    if (isLinkMode) {
+    if (statementMode&&config.invoice4u_env!=="production")return Response.json({error:"קישור סיכום חשבון דורש סביבת סליקה פעילה"},{status:409});
+    if (isLinkMode&&!statementMode) {
       if (linkChannels.length === 0) return Response.json({ error: "יש לבחור ערוץ שליחה לקישור התשלום" }, { status: 400 });
       if (linkChannels.includes("whatsapp") && !linkPhone) return Response.json({ error: "נדרש מספר טלפון לשליחת הקישור בוואטסאפ" }, { status: 400 });
       if (linkChannels.includes("email") && !linkEmail) return Response.json({ error: "נדרשת כתובת אימייל לשליחת הקישור במייל" }, { status: 400 });
@@ -69,11 +76,33 @@ export default async function(req) {
     } else {
       event = await base44.entities.Event.get(eventId);
       if (!event) return Response.json({ error: "האירוע לא נמצא" }, { status: 404 });
-      const [services, payments] = await Promise.all([
+      if(statementMode){
+        // Token-scoped CAS serializes explicit statement link creation, even for
+        // events without a linked stored-card customer. Never retry a pending attempt.
+        statementDb=base44.asServiceRole.entities.Event;
+        const old=event.statement_link_claim||"";
+        const started=Number(old.split(":")[0]);
+        if(old&&(!Number.isFinite(started)||Date.now()-started<600000))return Response.json({error:"הכנת קישור כבר בטיפול"},{status:409});
+        const token=Date.now()+":"+crypto.randomUUID();
+        const claim=await statementDb.updateMany({id:event.id,updated_date:event.updated_date,statement_link_claim:event.statement_link_claim??null},{$set:{statement_link_claim:token}});
+        if(claim.updated!==1)return Response.json({error:"מצב האירוע השתנה. יש לרענן."},{status:409});
+        statementClaim={id:event.id,token};
+        event=await statementDb.get(eventId);
+      }
+      const [services, payments] = statementMode?await Promise.all([
+        readAll(base44.asServiceRole.entities.EventService,{event_id:eventId}),
+        readAll(base44.asServiceRole.entities.Payment,{event_id:eventId})
+      ]):await Promise.all([
         base44.asServiceRole.entities.EventService.filter({ event_id: eventId }),
         base44.asServiceRole.entities.Payment.filter({ event_id: eventId })
       ]);
-      const financials = calculateEventBalance(event, services, payments, vatRate, usdIlsRate);
+      const financials = calculateEventBalance(event,statementMode?statementServices(services):services,statementMode?payments.filter(recordedPayment):payments,vatRate,usdIlsRate);
+      if(statementMode){
+        if(requestedAmount!==financials.balance)return Response.json({error:"יתרת החשבון השתנתה. יש לרענן."},{status:409});
+        const current=findStatementLink(payments,financials,config);
+        if(current.state==="ready")return Response.json({paymentLink:current.link.url,reused:true,manual_only:true});
+        if(current.state!=="create")return Response.json({error:"קיים תשלום בבירור או שקישור אינו זמין. יש לבדוק לפני יצירה נוספת."},{status:409});
+      }
       currency = financials.currency;
       // אימות סכום בשרת: לא ניתן לסלוק יותר מהיתרה לתשלום.
       if (financials.balance <= 0) return Response.json({ error: "אין יתרה לתשלום באירוע זה" }, { status: 400 });
@@ -103,6 +132,7 @@ export default async function(req) {
       invoice4u_callback_token: callbackToken,
       document_language: docLanguage,
       is_payment_link: isLinkMode,
+      ...(statementMode?{statement_link_manual:true}:{}),
       notes: [isGeneral ? subject : (isAdvance ? "מקדמה" : ""), isLinkMode ? "דרישת תשלום בקישור" : ""].filter(Boolean).join(" - "),
       auto_invoice_mode:HOSTED_INVOICE_MODE,invoice_environment:environment,
       invoice_issuance_state:"pending",invoice_vat_percent:Number(config.vat_rate)||18,
@@ -137,10 +167,10 @@ export default async function(req) {
       Platform: "Pulse"
     };
     // תיעוד הבקשה והתגובה לאבחון תקלות סליקה. מפתח ה-API מוסתר כדי שלא ייחשף בלוגים.
-    console.log("[clearing] request", JSON.stringify({ ...request, Invoice4UUserApiKey: "***" }));
+    if(!statementMode)console.log("[clearing] request", JSON.stringify({ ...request, Invoice4UUserApiKey: "***" }));
     const response = await invoice4uRequest(environment, "ProcessApiRequestV2", { request });
     const result = response.ProcessApiRequestV2Result || response;
-    console.log("[clearing] response", JSON.stringify(result));
+    if(!statementMode)console.log("[clearing] response", JSON.stringify(result));
     const errorMessage = invoice4uErrors(result);
     if (errorMessage || !result.ClearingRedirectUrl) {
       await base44.asServiceRole.entities.Payment.update(payment.id, { payment_status: "failed", invoice4u_clearing_status: errorMessage || "לא התקבל קישור לתשלום" });
@@ -156,6 +186,9 @@ export default async function(req) {
       ? new Date(Date.now() + expiryDays * 86400000).toISOString()
       : null;
     await base44.asServiceRole.entities.Payment.update(payment.id, { payment_link_url: redirectUrl, ...(expiresAt ? { link_expires_at: expiresAt } : {}) });
+
+    // The account statement is intentionally manual-only: no outbound job, email or WhatsApp.
+    if(statementMode)return Response.json({paymentId:payment.id,paymentLink:redirectUrl,chargedTotal:chargeTotal,fee:fee.amount,manual_only:true});
 
     const businessName = customerBusinessName(config,docLanguage);
     const currencySymbol = currency === "USD" ? "$" : "₪";
@@ -208,4 +241,9 @@ export default async function(req) {
       chargedTotal: chargeTotal, fee: fee.amount, sentVia, queuedVia, failures,
       manualReviewVia,manual_review_required:manualReviewVia.length>0 });
   } catch (error) { return Response.json({ error: error.message }, { status: error.status || 500 }); }
+  finally{
+    if(statementClaim&&statementDb)try{
+      await statementDb.updateMany({id:statementClaim.id,statement_link_claim:statementClaim.token},{$set:{statement_link_claim:""}});
+    }catch{console.warn("[clearing] account statement claim release requires review");}
+  }
 }

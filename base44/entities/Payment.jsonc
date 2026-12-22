@@ -125,6 +125,7 @@
       ],
       "default": "he"
     },
+    "statement_link_manual": {"type":"boolean","default":false,"description":"Account statement link prepared for manual sharing; do not send automatic reminders"},
     "is_payment_link": {
       "type": "boolean",
       "default": false

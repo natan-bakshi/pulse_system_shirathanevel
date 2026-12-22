@@ -1,5 +1,5 @@
 import ServiceFormDialog from '@/components/services/ServiceFormDialog';
-import { getEventFields, getEventContacts, prepareContacts, normalizeEventValues, validateEventFields } from '@/lib/eventFields';
+import { getEventFields, getEventContacts, getClientContacts, prepareContacts, normalizeEventValues, validateEventFields } from '@/lib/eventFields';
 import { refreshEventStatus, refreshStoredCardPolicy } from '@/lib/eventStatus';
 import { newAssignmentRecipients, verifyAndRefreshAssignment } from '@/lib/assignmentWhatsAppGuarantee';
 import {withLegacySupplierReplyRevisions} from '../../base44/shared/legacySupplierReplyRevisions.ts';
@@ -23,6 +23,7 @@ import EventQuoteEnglishDialog from '@/components/event-details/EventQuoteEnglis
 import {useLanguage} from '@/i18n/LanguageProvider';
 import {englishQuoteIssuesFromError,englishQuoteVisibleSamplesFromError} from '@/i18n/englishQuoteIssues';
 // דיאלוג הסליקה נטען רק כשנפתח בפועל - כדי לא להעמיס את טעינת דף האירוע.
+const AccountStatementDialog = React.lazy(() => import('../components/event-details/AccountStatementDialog'));
 const ClearingPaymentDialog = React.lazy(() => import('../components/billing/ClearingPaymentDialog'));
 // דיאלוג הפקת מסמך לתשלום ידני - נטען רק כשנפתח בפועל.
 const PaymentDocumentDialog = React.lazy(() => import('../components/event-details/PaymentDocumentDialog'));
@@ -74,6 +75,7 @@ function EventDetailsBody() {
 
   const [isGeneratingQuote, setIsGeneratingQuote] = useState(false);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
+  const [showAccountStatement,setShowAccountStatement]=useState(false);
   const [showQuoteHistory, setShowQuoteHistory] = useState(false);
   const [quoteIncludeIntro, setQuoteIncludeIntro] = useState(null); // null = not initialized yet
   const [quoteIncludePaymentTerms, setQuoteIncludePaymentTerms] = useState(null);
@@ -2113,11 +2115,12 @@ function EventDetailsBody() {
                 ) : (
                   <FileText className="h-4 w-4 ml-2" />
                 )}
-                {t('הצעת מחיר')}
+                {t('מסמכים ללקוח')}
                 <ChevronDown className="h-4 w-4 mr-2" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-[200px]">
+              <DropdownMenuItem onSelect={()=>setShowAccountStatement(true)} className="cursor-pointer font-medium border-b border-gray-100 mb-1"><FileText className="h-4 w-4 me-2"/>{t('מצב חשבון')}</DropdownMenuItem>
               <div className="flex items-center justify-between gap-3 px-2 py-2 border-b border-gray-100">
                 <label htmlFor="event-quote-language" className="text-xs text-gray-600">{t('שפת הצעת המחיר')}</label>
                 <select id="event-quote-language" value={quoteLanguage} onChange={e=>setQuoteLanguage(e.target.value)}
@@ -2311,6 +2314,9 @@ function EventDetailsBody() {
         isSavingFinancial={isSavingFinancial}
       />
 
+      {isAdmin&&showAccountStatement&&<React.Suspense fallback={<div role="status" className="text-sm text-center">{t('טוען מצב חשבון…')}</div>}>
+        <AccountStatementDialog key={eventId} eventId={eventId} contacts={getClientContacts(event)} onOpenChange={setShowAccountStatement} onLinkPrepared={()=>{void queryClient.invalidateQueries({queryKey:['payments',eventId]});}}/>
+      </React.Suspense>}
       <ExportDialog open={showExportDialog} onOpenChange={setShowExportDialog} exportOptions={exportOptions} setExportOptions={setExportOptions} onConfirmExport={handleConfirmExport} />
       <PaymentDialog savingPayment={savingPayment} open={showPaymentDialog} onOpenChange={setShowPaymentDialog} paymentForm={paymentForm} setPaymentForm={setPaymentForm} onAddPayment={handleAddPayment} onUploadReceipt={handleUploadReceipt} uploadingReceipt={uploadingReceipt} eventPrimaryCurrency={event?.primary_currency || 'ILS'} exchangeRate={(() => { const r = appSettings.find(s => s.setting_key === 'usd_ils_exchange_rate'); return r ? parseFloat(r.setting_value) || 3.6 : 3.6; })()} />
       {showClearingDialog && (

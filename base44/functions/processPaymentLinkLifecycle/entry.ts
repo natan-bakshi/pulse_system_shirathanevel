@@ -53,6 +53,8 @@ export default async function(req) {
         continue;
       }
 
+      // Account statement links are shared manually; keep expiry handling, never send a reminder.
+      if(payment.statement_link_manual===true)continue;
       const reminderDue = reminderDays > 0 && now >= expiresAt - reminderDays * 86400000;
       if (!reminderDue || payment.link_reminder_sent || !payment.payment_link_url) continue;
 
