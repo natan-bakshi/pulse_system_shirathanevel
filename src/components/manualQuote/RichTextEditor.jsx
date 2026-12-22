@@ -1,6 +1,6 @@
 import useImageTransfer from '@/components/images/useImageTransfer';
 import {readImageDataURL} from '@/components/images/imageTransfer';
-import React, { useCallback, useEffect } from 'react';
+import React, { useEffect } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import TextAlign from '@tiptap/extension-text-align';

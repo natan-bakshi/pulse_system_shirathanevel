@@ -137,4 +137,3 @@ test('React dialog: paste from notes, drop, regular picker, duplicate guard, tex
   await React.act(async()=>root.unmount());dom.window.close();
  }
 });
-
