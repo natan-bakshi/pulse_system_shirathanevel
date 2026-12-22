@@ -256,7 +256,17 @@ export async function loadAccountStatement(client,eventId,language='he'){
    return source;
   };
   modelEvent={...event};
-  for(const key of ['event_name','family_name'])modelEvent[key]=translate('Event',event.id,key,event[key],'event.'+key);
+  // The quote editor often reviewed only family_name when it is the same
+  // source as event_name. Reuse that exact name in either field; never ask
+  // for a duplicate spelling of the very same source.
+  if(event.event_name&&event.event_name===event.family_name){
+   const both=new Set(),family=translateOrMissing(index,'Event',event.id,'family_name',event.family_name,both);
+   const other=new Set(),name=translateOrMissing(index,'Event',event.id,'event_name',event.event_name,other);
+   const translated=!both.size?family:!other.size?name:translate('Event',event.id,'family_name',event.family_name,'event.family_name');
+   modelEvent.event_name=modelEvent.family_name=translated;
+  }else{
+   for(const key of ['event_name','family_name'])modelEvent[key]=translate('Event',event.id,key,event[key],'event.'+key);
+  }
   if(!event.event_name&&!event.family_name){
    const name=getEventDisplayName(event);
    modelEvent.event_name=name==='אירוע ללא שם'?copy.en.unnamed:translate('Event',event.id,quoteVisibleFragmentField(name),name,'document.visible_text');

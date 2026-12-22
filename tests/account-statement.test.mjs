@@ -136,7 +136,7 @@ test('English uses reviewed name translations, never guesses or silently exports
  const s={id:'s1',service_name:'צילום',custom_price:118,includes_vat:true};
  const f=(rows)=>({filter:async()=>rows});
  const t=(id,source_entity,source_id,fields)=>({id,source_entity,source_id,fields,locale:'en',status:'approved'});
- const translations=[t('t1','Event','e1',{event_name:{source:'משפחה',value:'Sample family'},family_name:{source:'משפחה',value:'Sample family'}}),t('t2','EventService','s1',{service_name:{source:'צילום',value:'Photography'}})];
+ const translations=[t('t1','Event','e1',{family_name:{source:'משפחה',value:'Sample family'}}),t('t2','EventService','s1',{service_name:{source:'צילום',value:'Photography'}})];
  const client={asServiceRole:{entities:{Event:{get:async()=>e},EventService:f([s]),Payment:f([]),AppSettings:f([]),ContentTranslation:f(translations)}}};
  const m=await loadAccountStatement(client,'e1','en');
  assert.equal(m.title,'Sample family');assert.equal(m.rows[0].name,'Photography');assert.equal(m.summary.total,118);
