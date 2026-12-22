@@ -8,8 +8,8 @@ export async function checkAgreementAccess(a:any,body:any,sessionOnly:boolean,di
  if(!a.active)return a.superseded_by_id||a.state==='issued'?replacementMessage:unavailable;
  const matches=async (value:any,hash:any)=>!!hash&&typeof value==='string'&&value.length>0&&value.length<=100&&await digest(value)===hash;
  if(Date.parse(a.session_expires_at)>now&&await matches(body.session,a.session_hash))return null;
- if(await matches(body.token,a.link_hash))return sessionOnly?renewalMessage:null;
- if(a.link_hash&&typeof body.token==='string'&&/^[a-f0-9-]{72}$/i.test(body.token))return replacementMessage;
+ if(await matches(body.token,a.link_hash)||await matches(body.token,a.completion_link_hash))return sessionOnly?renewalMessage:null;
+ if((a.link_hash||a.completion_link_hash)&&typeof body.token==='string'&&/^[a-f0-9-]{72}$/i.test(body.token))return replacementMessage;
  return unavailable;
 }
 export function otpWindow(a:any,now=Date.now()){

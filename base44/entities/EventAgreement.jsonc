@@ -2,6 +2,8 @@
   "name": "EventAgreement",
   "type": "object",
   "properties": {
+    "completion_link_token": {"type": "string", "description": "Private invitation token for resuming incomplete event closing; phone verification required"},
+    "completion_link_hash": {"type": "string", "description": "SHA-256 of the private continuation token"},
     "event_id": {
       "type": "string"
     },

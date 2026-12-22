@@ -1,3 +1,4 @@
+import {LeadDetailsCard} from "@/components/lead-management/LeadManagement";
 import React, { lazy, Suspense, useState, useEffect } from 'react';
 import {useLocation} from 'react-router-dom';
 const EventClosingPanel = lazy(() => import("@/components/billing/EventClosingPanel"));
@@ -136,6 +137,8 @@ export default function EventDetailsTabs(props) {
         />
 
 
+
+        {isAdmin&&<LeadDetailsCard event={event} allowed={isAdmin}/>}
 
         <FamilyContactCard
           event={event}

@@ -1,3 +1,4 @@
+import {leadMutationFields} from '../../shared/leadManagementServer.ts';
 import { afterAgreementChange } from "../../shared/agreementLifecycle.ts";
 import { afterCardRelevantChange } from '../../shared/storedCards.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.46';
@@ -39,7 +40,7 @@ export default Deno.serve(async (req) => {
             }
             const current = await base44.entities.Event.get(eventId);
             if (current.status !== requestedStatus) {
-                await base44.entities.Event.update(eventId, { status: requestedStatus, closing_manual_override:true });
+                await base44.entities.Event.update(eventId, { status: requestedStatus, closing_manual_override:true, ...await leadMutationFields(base44.asServiceRole.entities,current,requestedStatus,user.id) });
             }
         }
         const eventIds = new Set(eventId ? [eventId] : []);
@@ -56,6 +57,7 @@ export default Deno.serve(async (req) => {
             if(entity === 'Event' && data.status !== undefined) data.closing_manual_override = true;
             const api = base44.entities[entity];
             const previous = operation === 'create' ? null : await api.get(id);
+            if (entity==='Event'&&(operation==='create'||data.status!==undefined))Object.assign(data,await leadMutationFields(base44.asServiceRole.entities,previous,data.status||'quote',user.id));
             if (entity === 'EventService' && previous?.event_id) eventIds.add(previous.event_id);
             record = operation === 'create' ? await api.create(data)
                 : operation === 'update' ? await api.update(id, data) : await api.delete(id);

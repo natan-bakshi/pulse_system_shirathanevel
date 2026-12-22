@@ -2,6 +2,11 @@
   "name": "Event",
   "type": "object",
   "properties": {
+    "lead_owner_id": {"type": "string", "description": "Staff member responsible for acquiring the lead", "rls": {"read": {"user_condition": {"role": "admin"}}}},
+    "lead_closed_by_id": {"type": "string", "description": "Staff member credited when the event was closed", "rls": {"read": {"user_condition": {"role": "admin"}}}},
+    "lead_handler_id": {"type": "string", "description": "Current staff member responsible for the event", "rls": {"read": {"user_condition": {"role": "admin"}}}},
+    "closing_followup_payment_id": {"type": "string", "description": "Payment that started an incomplete-closing notice", "rls": {"read": {"user_condition": {"role": "admin"}}}},
+    "closing_followup_due": {"type": "string", "description": "Next UTC check for incomplete event closing", "rls": {"read": {"user_condition": {"role": "admin"}}}},
     "whatsapp_buttons_qa_fixture": {
       "type": "boolean",
       "default": false,

@@ -1,3 +1,4 @@
+import {leadMutationFields} from './leadManagementServer.ts';
 import { readAll } from "./eventReadiness.ts";
 import {closingMessageTemplate} from './customerMessageTone.ts';
 import {exceptionalChargesEnabled} from './closingClauses.ts';
@@ -154,7 +155,7 @@ export async function reconcileAgreement(client,eventId,config=null) {
  if(event.status==="quote"&&!event.closing_manual_override&&event.closing_payment_only_approved===true&&event.closing_payment_only_approved_by){
   const cfg=config||await settings(client),f=await financials(client,event,cfg);
   if(f.totalPaid>0){
-   await client.entities.Event.updateMany({id:event.id,status:"quote",updated_date:event.updated_date,closing_payment_only_approved:true},{$set:{status:"confirmed"}});
+   await client.entities.Event.updateMany({id:event.id,status:"quote",updated_date:event.updated_date,closing_payment_only_approved:true},{$set:{status:"confirmed",...await leadMutationFields(client.entities,event,"confirmed",event.closing_payment_only_approved_by,cfg)}});
   }
   return null;
  }
@@ -190,7 +191,7 @@ export async function reconcileAgreement(client,eventId,config=null) {
  const unchanged=f.currency===a.snapshot.currency&&Math.abs(f.finalTotal-a.snapshot.total)<0.01&&event.event_date===a.snapshot.event_date;
  if(ready&&unchanged&&!a.closing_applied&&!event.closing_manual_override){
   if(event.status==="quote"){
-   const saved=await client.entities.Event.updateMany({id:event.id,status:"quote",closing_agreement_id:a.id,updated_date:event.updated_date},{$set:{status:"confirmed"}});
+   const saved=await client.entities.Event.updateMany({id:event.id,status:"quote",closing_agreement_id:a.id,updated_date:event.updated_date},{$set:{status:"confirmed",...await leadMutationFields(client.entities,event,"confirmed",a.created_by_user_id,config)}});
    if(saved.updated===1){changes.closing_applied=true;changes.completed_at=new Date().toISOString();changes.state="completed";await audit(client,a,"event_closed","system");}
   }else if(["confirmed","in_progress"].includes(event.status)){changes.closing_applied=true;changes.state="completed";changes.completed_at=new Date().toISOString();}
  }
