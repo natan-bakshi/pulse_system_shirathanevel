@@ -76,6 +76,10 @@ function EventDetailsBody() {
   const [isGeneratingQuote, setIsGeneratingQuote] = useState(false);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const [showAccountStatement,setShowAccountStatement]=useState(false);
+  const [accountStatementLanguage,setAccountStatementLanguage]=useState('he');
+  const accountTranslationReview=React.useRef(false);
+  const selfClearingOpened=React.useRef(null);
+  const [statementSelfClearing,setStatementSelfClearing]=useState(false);
   const [showQuoteHistory, setShowQuoteHistory] = useState(false);
   const [quoteIncludeIntro, setQuoteIncludeIntro] = useState(null); // null = not initialized yet
   const [quoteIncludePaymentTerms, setQuoteIncludePaymentTerms] = useState(null);
@@ -278,7 +282,7 @@ function EventDetailsBody() {
 
   const shouldLoadPayments = isAdmin || isClient;
   
-  const { data: paymentRecords = [] } = useQuery({
+  const { data: paymentRecords = [], isSuccess:paymentsLoaded, isFetching:paymentsFetching } = useQuery({
     queryKey: ['payments', eventId],
     queryFn: async () => user?.role === 'admin' ? base44.entities.Payment.filter({ event_id: eventId }) : (await base44.functions.invoke('clientEventFinance', { eventIds: [eventId] })).data.payments,
     enabled: !!eventId && !!user && shouldLoadPayments
@@ -295,7 +299,7 @@ function EventDetailsBody() {
   // כניסה מדוח היתרות הפתוחות (?clearing=link) פותחת מיד את דיאלוג דרישת התשלום
   const clearingParam = urlParams.get('clearing');
   useEffect(() => {
-    if (!clearingParam || !isAdmin || !billingEnabled) return;
+    if (!clearingParam || clearingParam==='self' || !isAdmin || !billingEnabled) return;
     setClearingMode(clearingParam === 'link' ? 'link' : 'direct');
     setPaymentLinkResult(null);
     setShowClearingDialog(true);
@@ -628,6 +632,19 @@ function EventDetailsBody() {
     return calculateEventFinancials(eventForCalculation, servicesForCalculation, payments, vatRate, rS ? parseFloat(rS.setting_value) || 3.6 : 3.6);
   }, [eventForCalculation, servicesForCalculation, payments, appSettings]);
 
+  // A statement link opens the existing payment dialog only after the normal
+  // client event authorization and current financial data have completed.
+  const statementSelfLanguage=urlParams.get('lang')==='en'?'en':'he';
+  useEffect(()=>{
+    if(clearingParam!=='self'){selfClearingOpened.current=null;return;}
+    if(selfClearingOpened.current===eventId||(!isAdmin&&!isClient)||!event||!paymentsLoaded||paymentsFetching||
+       eventLoading||servicesLoading||!billingEnabled||!clientClearingAllowed||
+       billingSettings.invoice4u_env!=='production'||!billingSettings.invoice4u_clearing_company_type)return;
+    selfClearingOpened.current=eventId;
+    if(financials.balance<=0)return;
+    setStatementSelfClearing(true);setClearingMode('direct');setPaymentLinkResult(null);setShowClearingDialog(true);
+  },[clearingParam,eventId,isAdmin,isClient,event,paymentsLoaded,paymentsFetching,eventLoading,servicesLoading,billingEnabled,clientClearingAllowed,billingSettings.invoice4u_env,billingSettings.invoice4u_clearing_company_type,financials.balance]);
+
   const handleStatusChange = useCallback(async (newStatus) => {
     try {
       
@@ -898,7 +915,7 @@ function EventDetailsBody() {
     try {
       const response = await base44.functions.invoke('invoice4uCreateClearingRequest', {
         eventId, amount, chargeType, payer, language,
-        ...(isLink ? { mode: 'link', sendLink: { via, phone: payer.phone, email: payer.email } } : {})
+        ...(statementSelfClearing?{mode:'statement_self'}:isLink ? { mode: 'link', sendLink: { via, phone: payer.phone, email: payer.email } } : {})
       });
       if (response.data?.error) throw new Error(response.data.error);
       if (isLink) {
@@ -912,7 +929,7 @@ function EventDetailsBody() {
     } catch (error) {
       alert(isLink ? "לא ניתן לשלוח קישור לתשלום: " + (error.response?.data?.error || error.message) : "לא ניתן לפתוח תשלום: " + (error.response?.data?.error || error.message));
     } finally { setIsStartingClearing(false); }
-  }, [eventId, loadEventData]);
+  }, [eventId, loadEventData,statementSelfClearing]);
 
   // הפקת חשבונית מס/קבלה עבור תשלום שנרשם ידנית - נפתח דיאלוג עריכה מולא-מראש
   const [documentDialogState, setDocumentDialogState] = useState(null); // { paymentId, documentType } | null
@@ -2095,7 +2112,7 @@ function EventDetailsBody() {
 
   return (
     <div className="p-2 sm:p-4 lg:p-8 w-full max-w-full overflow-x-hidden space-y-4 sm:space-y-6">
-      {isAdmin&&<EventQuoteEnglishDialog open={showEnglishQuoteDialog} onOpenChange={setShowEnglishQuoteDialog}
+      {isAdmin&&<EventQuoteEnglishDialog open={showEnglishQuoteDialog} onOpenChange={open=>{setShowEnglishQuoteDialog(open);if(!open&&accountTranslationReview.current){accountTranslationReview.current=false;setShowAccountStatement(true);}}}
         event={event} eventServices={eventServices} allServices={allServices}
         quoteTemplates={quoteTemplates}
         missingFields={englishQuoteMissingFields}
@@ -2120,7 +2137,6 @@ function EventDetailsBody() {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-[200px]">
-              <DropdownMenuItem onSelect={()=>setShowAccountStatement(true)} className="cursor-pointer font-medium border-b border-gray-100 mb-1"><FileText className="h-4 w-4 me-2"/>{t('מצב חשבון')}</DropdownMenuItem>
               <div className="flex items-center justify-between gap-3 px-2 py-2 border-b border-gray-100">
                 <label htmlFor="event-quote-language" className="text-xs text-gray-600">{t('שפת הצעת המחיר')}</label>
                 <select id="event-quote-language" value={quoteLanguage} onChange={e=>setQuoteLanguage(e.target.value)}
@@ -2213,6 +2229,8 @@ function EventDetailsBody() {
                   )}
                 </>
               )}
+              <div className="border-t border-gray-100 my-1" />
+              <DropdownMenuItem onSelect={()=>{setAccountStatementLanguage(quoteLanguage);setShowAccountStatement(true);}} className="cursor-pointer font-medium"><FileText className="h-4 w-4 me-2"/>{t('מצב חשבון')}</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
           <Button
@@ -2303,7 +2321,7 @@ function EventDetailsBody() {
         setShowReceiptDialog={setShowReceiptDialog}
         billingEnabled={billingEnabled}
         clientClearingAllowed={clientClearingAllowed}
-        onStartClearing={(mode) => { setClearingMode(mode === 'link' ? 'link' : 'direct'); setPaymentLinkResult(null); setShowClearingDialog(true); }}
+        onStartClearing={(mode) => { setStatementSelfClearing(false);setClearingMode(mode === 'link' ? 'link' : 'direct'); setPaymentLinkResult(null); setShowClearingDialog(true); }}
         manualInvoiceEnabled={billingSettings.manual_payment_invoice_enabled === 'true'}
         onCreateManualDocument={handleCreateManualDocument}
         creatingDocumentPaymentId={null}
@@ -2315,13 +2333,13 @@ function EventDetailsBody() {
       />
 
       {isAdmin&&showAccountStatement&&<React.Suspense fallback={<div role="status" className="text-sm text-center">{t('טוען מצב חשבון…')}</div>}>
-        <AccountStatementDialog key={eventId} eventId={eventId} contacts={getClientContacts(event)} onOpenChange={setShowAccountStatement} onLinkPrepared={()=>{void queryClient.invalidateQueries({queryKey:['payments',eventId]});}}/>
+        <AccountStatementDialog key={eventId+':'+accountStatementLanguage} eventId={eventId} contacts={getClientContacts(event)} language={accountStatementLanguage} onLanguageChange={setAccountStatementLanguage} onReviewEnglish={(fields,samples)=>{accountTranslationReview.current=true;setShowAccountStatement(false);setEnglishQuoteMissingFields(fields);setEnglishQuoteVisibleSamples(samples);setShowEnglishQuoteDialog(true);}} onOpenChange={setShowAccountStatement} onLinkPrepared={()=>{void queryClient.invalidateQueries({queryKey:['payments',eventId]});}}/>
       </React.Suspense>}
       <ExportDialog open={showExportDialog} onOpenChange={setShowExportDialog} exportOptions={exportOptions} setExportOptions={setExportOptions} onConfirmExport={handleConfirmExport} />
       <PaymentDialog savingPayment={savingPayment} open={showPaymentDialog} onOpenChange={setShowPaymentDialog} paymentForm={paymentForm} setPaymentForm={setPaymentForm} onAddPayment={handleAddPayment} onUploadReceipt={handleUploadReceipt} uploadingReceipt={uploadingReceipt} eventPrimaryCurrency={event?.primary_currency || 'ILS'} exchangeRate={(() => { const r = appSettings.find(s => s.setting_key === 'usd_ils_exchange_rate'); return r ? parseFloat(r.setting_value) || 3.6 : 3.6; })()} />
       {showClearingDialog && (
         <React.Suspense fallback={null}>
-          <ClearingPaymentDialog open onOpenChange={setShowClearingDialog} event={event} balance={Math.max(0, Number(financials.balance) || 0)} totalPaid={Number(financials.totalPaid) || 0} settings={billingSettings} isAdmin={isAdmin} onStart={handleStartClearing} loading={isStartingClearing} initialMode={clearingMode} contacts={getEventContactList(event)} linkResult={paymentLinkResult} onResetLinkResult={() => setPaymentLinkResult(null)} />
+          <ClearingPaymentDialog open onOpenChange={open=>{setShowClearingDialog(open);if(!open)setStatementSelfClearing(false);}} statementSelf={statementSelfClearing} initialLanguage={statementSelfClearing?statementSelfLanguage:undefined} event={event} balance={Math.max(0, Number(financials.balance) || 0)} totalPaid={Number(financials.totalPaid) || 0} settings={billingSettings} isAdmin={isAdmin} onStart={handleStartClearing} loading={isStartingClearing} initialMode={clearingMode} contacts={getEventContactList(event)} linkResult={paymentLinkResult} onResetLinkResult={() => setPaymentLinkResult(null)} />
         </React.Suspense>
       )}
       <SupplierAssignDialog open={showSupplierDialog} onOpenChange={setShowSupplierDialog} searchTerm={supplierSearchTerm} setSearchTerm={setSupplierSearchTerm} filteredSuppliers={filteredSuppliersForDialog} formData={supplierFormData} setFormData={setSupplierFormData} onAssign={handleAssignSuppliers} isSaving={assignmentSaving} />

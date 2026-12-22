@@ -1,5 +1,8 @@
 /** Fixed labels for internal screens; do not include customer records or identifiers. */
 export const componentLabels=Object.freeze({
+  "קישור לסליקה עצמית צורף לסיכום": "Self-service payment link included",
+  "יש להשלים את התרגומים החסרים לפני הפקת מצב חשבון באנגלית.": "Review missing English translations before issuing the statement.",
+  "פרטי הבנק המקוריים נשמרו במסמך. אפשר להגדיר נוסח באנגלית בהגדרות התשלומים.": "The original bank details are retained. You can set English bank details in billing settings.",
   "מסמכים ללקוח": "Customer documents",
   "מצב חשבון": "Account statement",
   "טוען מצב חשבון…": "Loading account statement…",

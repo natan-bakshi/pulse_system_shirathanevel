@@ -14,7 +14,7 @@ import { billingText, feeLabelForLang } from "@/components/billing/billingI18n";
 import { calcAdvanceAmount, calcProcessingFee } from "@/components/billing/clearingUtils";
 import {paymentLinkDeliveryNotice} from './paymentLinkDeliveryNotice';
 
-export default function ClearingPaymentDialog({ open, onOpenChange, event, balance = 0, totalPaid = 0, settings = {}, isAdmin = false, onStart, loading, initialMode = "direct", contacts = [], linkResult, onResetLinkResult }) {
+export default function ClearingPaymentDialog({ open, onOpenChange, event, balance = 0, totalPaid = 0, settings = {}, isAdmin = false, onStart, loading, initialMode = "direct", contacts = [], linkResult, onResetLinkResult,statementSelf=false,initialLanguage }) {
   const [form, setForm] = useState({ fullName: "", phone: "", email: "", isInterestedInInvoice: true, itemized: false });
   const [chargeType, setChargeType] = useState("regular");
   const [amount, setAmount] = useState("");
@@ -37,9 +37,9 @@ export default function ClearingPaymentDialog({ open, onOpenChange, event, balan
     setMode(initialMode);
     setVia("whatsapp");
     setCopied(false);
-    setLang(settings.default_language === "en" ? "en" : "he");
+    setLang(initialLanguage==='en'||initialLanguage==='he'?initialLanguage:settings.default_language === "en" ? "en" : "he");
     onResetLinkResult?.();
-  }, [open, event?.id, balance, initialMode]);
+  }, [open, event?.id, balance, initialMode, initialLanguage]);
 
   const selectType = (type) => {
     setChargeType(type);
@@ -87,16 +87,16 @@ export default function ClearingPaymentDialog({ open, onOpenChange, event, balan
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-2 rounded-lg bg-gray-50 p-1">
+            {!statementSelf&&<div className="grid grid-cols-2 gap-2 rounded-lg bg-gray-50 p-1">
               <button type="button" onClick={() => setMode("direct")} className={`flex items-center justify-center gap-1 rounded-md px-2 py-2 text-xs font-medium transition-colors ${!isLink ? "bg-red-800 text-white" : "text-gray-600 hover:bg-gray-100"}`}>
                 <CreditCard className="h-4 w-4" />{text.tabDirect}
               </button>
               <button type="button" onClick={() => setMode("link")} className={`flex items-center justify-center gap-1 rounded-md px-2 py-2 text-xs font-medium transition-colors ${isLink ? "bg-red-800 text-white" : "text-gray-600 hover:bg-gray-100"}`}>
                 <Link2 className="h-4 w-4" />{text.tabLink}
               </button>
-            </div>
+            </div>}
 
-            <ClearingAmountSelector chargeType={chargeType} onChangeType={selectType} amount={amount} onChangeAmount={setAmount} balance={balance} advanceAmount={advanceAmount} allowAdvance={allowAdvance} symbol={symbol} lang={lang} />
+            {statementSelf?<div className="rounded-lg bg-gray-50 p-3 flex justify-between gap-2 text-sm"><span>{lang==='en'?'Current amount due':'היתרה העדכנית לתשלום'}</span><strong dir="ltr">{symbol}{numericAmount.toLocaleString()}</strong></div>:<ClearingAmountSelector chargeType={chargeType} onChangeType={selectType} amount={amount} onChangeAmount={setAmount} balance={balance} advanceAmount={advanceAmount} allowAdvance={allowAdvance} symbol={symbol} lang={lang} />}
             {tooHigh && <p className="text-sm text-red-600">{text.tooHigh}</p>}
             <div><Label htmlFor="payer-name">{text.fullName}</Label><Input id="payer-name" value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} /></div>
             {isLink ? (

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 
-const config={billing_enabled:'true',invoice4u_env:'production',invoice4u_clearing_company_type:'1',vat_rate:'18',company_bank_details:'חשבון בדיקה',payment_link_expiry_days:'14'};
+const config={client_clearing_allowed:'true',billing_enabled:'true',invoice4u_env:'production',invoice4u_clearing_company_type:'1',vat_rate:'18',company_bank_details:'חשבון בדיקה',payment_link_expiry_days:'14'};
 const stubs={
  'sdk':'export const createClientFromRequest=()=>globalThis.__accountMock;',
  'outboundDelivery.ts':'export const sendEmailOrDefer=()=>{throw Error("Email forbidden in test")};',
@@ -37,8 +37,8 @@ function fixture(role='admin'){
  const db={Event:eventDb,EventService:{filter:filter(services)},Payment:{filter:filter(payments),
   create:async data=>{counts.writes++;const p={id:'p'+(payments.length+1),...data};payments.push(p);return {...p};},
   update:async(id,data)=>{counts.writes++;Object.assign(payments.find(p=>p.id===id),data);}},
-  AppSettings:{filter:filter(settings),list:filter(settings)}};
- const client={auth:{me:async()=>role?{role}:null},asServiceRole:{entities:db},entities:db};
+  AppSettings:{filter:filter(settings),list:filter(settings)},ContentTranslation:{filter:async()=>[]}};
+ const client={auth:{me:async()=>typeof role==='object'?role:role?{role}:null},asServiceRole:{entities:db},entities:db};
  return {client,event,payments,counts};
 }
 test('real statement HTTP handler rejects non-admin, renders read-only preview and binds PDF to current revision',async()=>{
@@ -125,4 +125,26 @@ test('React dialog: preview, copy, native share, PDF and explicit link preparati
   assert.equal(document.querySelector('textarea').readOnly,true);
   assert.equal(document.body.textContent.includes('הכן קישור'),false);
  }finally{await act(()=>root.unmount());dom.window.close();delete globalThis.__uiAccountMock;}
+});
+
+test('self payment handler checks real client event permission and current balance, returns hosted link without sending',async()=>{
+ const f=fixture({role:'user',user_type:'client',email:'customer@example.test'});
+ f.event.parents=[{email:'customer@example.test',client_access:true}];
+ f.event.contacts_schema_version=2;
+ const payload={mode:'statement_self',chargeType:'regular',amount:1180,language:'en',payer:{fullName:'Test customer',phone:'0500000000'},sendLink:{via:'both'}};
+ globalThis.__accountMock=f.client;
+ globalThis.__providerMock=async(env,method,{request})=>{
+  f.counts.provider++;assert.equal(request.Sum,1180);assert.equal(request.Language,'en');return {ProcessApiRequestV2Result:{ClearingRedirectUrl:'https://test.example/hosted-self'}};
+ };
+ try{
+  f.event.parents[0].client_access=false;
+  assert.equal((await linkHandler(request(payload))).status,404);assert.equal(f.counts.provider,0);assert.equal(f.counts.writes,0);
+  f.event.parents[0].client_access=true;
+  assert.equal((await linkHandler(request({...payload,amount:100}))).status,409);assert.equal(f.counts.provider,0);
+  const r=await linkHandler(request(payload));assert.equal(r.status,200);assert.equal((await r.json()).redirectUrl,'https://test.example/hosted-self');
+  assert.equal(f.payments.length,1);assert.equal(f.payments[0].statement_link_manual,true);
+  const reuse=await linkHandler(request(payload));assert.equal((await reuse.json()).redirectUrl,'https://test.example/hosted-self');assert.equal(f.counts.provider,1);
+  f.payments.push({amount:100,payment_status:'completed'});
+  assert.equal((await linkHandler(request(payload))).status,409);assert.equal(f.counts.provider,1);
+ }finally{delete globalThis.__providerMock;delete globalThis.__accountMock;}
 });
