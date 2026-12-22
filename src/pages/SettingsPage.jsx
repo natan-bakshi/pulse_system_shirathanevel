@@ -1,3 +1,5 @@
+import ImageUploadField from '@/components/images/ImageUploadField';
+import useImageTransfer from '@/components/images/useImageTransfer';
 import {LeadManagementSettings} from "@/components/lead-management/LeadManagement";
 import {FollowupSettings} from "@/components/quotes/QuoteFollowup";
 import React, { useState, useEffect, useCallback } from "react";
@@ -8,7 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Image, UploadCloud, Loader2, Save, Building, Lock, Calculator, FileText, LayoutGrid, HardDrive, Bell, Calendar, RefreshCw, ListChecks, PhoneCall } from "lucide-react";
+import { Image, Loader2, Save, Building, Lock, Calculator, FileText, LayoutGrid, HardDrive, Bell, Calendar, RefreshCw, ListChecks, PhoneCall } from "lucide-react";
 import { syncAllEventsToCalendar } from "@/functions/syncAllEventsToCalendar";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -74,6 +76,7 @@ export default function SettingsPage() {
     const [isCreator, setIsCreator] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
+    const imageUploadLock=React.useRef(false);
     const [isSyncingAdmin, setIsSyncingAdmin] = useState(false);
     const [isSyncingSupplier, setIsSyncingSupplier] = useState(false);
     const [activeTab, setActiveTab] = useState('general');
@@ -192,9 +195,9 @@ export default function SettingsPage() {
         }
     }, [isCreator, appSettings]);
 
-    const handleFileChange = useCallback(async (e, key) => {
-        const file = e.target.files[0];
-        if (!file) return;
+    const handleFileChange = useCallback(async (file, key) => {
+        if (!file||imageUploadLock.current) return;
+        imageUploadLock.current=true;
         setIsUploading(true);
         try {
             const response = await base44.integrations.Core.UploadFile({ file });
@@ -206,15 +209,20 @@ export default function SettingsPage() {
             console.error("Failed to upload file:", error);
             alert(t("שגיאה בהעלאת התמונה."));
         } finally {
+            imageUploadLock.current=false;
             setIsUploading(false);
         }
     }, []);
+    const logoImage=useImageTransfer({onFile:file=>handleFileChange(file,'company_logo_url'),disabled:isUploading||isSaving});
+    const lightImage=useImageTransfer({onFile:file=>handleFileChange(file,'background_image_url'),disabled:isUploading||isSaving});
+    const darkImage=useImageTransfer({onFile:file=>handleFileChange(file,'background_image_dark_url'),disabled:isUploading||isSaving});
 
     const handleSettingChange = useCallback((key, value) => {
         setSettings(prev => ({ ...prev, [key]: value }));
     }, []);
 
     const handleSaveSettings = useCallback(async () => {
+        if(imageUploadLock.current)return;
         setIsSaving(true);
         try {
             const existingSettings = await base44.entities.AppSettings.list();
@@ -263,7 +271,7 @@ export default function SettingsPage() {
             <div className="flex justify-between items-center">
                 <h1 className="text-3xl font-bold text-white">{t("הגדרות מערכת")}</h1>
                 {activeTab === 'general' && (
-                    <Button onClick={handleSaveSettings} disabled={isSaving}>
+                    <Button onClick={handleSaveSettings} disabled={isSaving||isUploading}>
                         {isSaving ? <Loader2 className="h-4 w-4 animate-spin ml-2" /> : <Save className="h-4 w-4 ml-2" />}
                         {t("שמור הגדרות")}
                     </Button>
@@ -297,13 +305,9 @@ export default function SettingsPage() {
                             </div>
                             <div>
                                 <Label htmlFor="logo-upload">{t("לוגו (URL או העלאה)")}</Label>
-                                <div className="mt-2 flex items-center gap-4">
+                                <ImageUploadField id="logo-upload" label={t("לוגו (URL או העלאה)")} transfer={logoImage}>
                                     <Input id="company_logo_url" value={settings.company_logo_url} onChange={e => handleSettingChange('company_logo_url', e.target.value)} placeholder={t("הדבק URL או העלה קובץ")} />
-                                    <Input id="logo-upload" type="file" accept="image/*" onChange={e => handleFileChange(e, 'company_logo_url')} disabled={isUploading} className="hidden" />
-                                    <Label htmlFor="logo-upload" className="cursor-pointer">
-                                        {isUploading ? <Loader2 className="h-5 w-5 animate-spin" /> : <UploadCloud className="h-5 w-5" />}
-                                    </Label>
-                                </div>
+                                </ImageUploadField>
                                 {settings.company_logo_url && <img src={settings.company_logo_url} alt={t("לוגו")} className="h-16 w-auto mt-2 rounded border" />}
                             </div>
                             <BusinessDetailsFields settings={settings} onChange={handleSettingChange} />
@@ -325,24 +329,16 @@ export default function SettingsPage() {
                         <CardContent className="space-y-4">
                             <div>
                                 <Label htmlFor="bg-upload">{t("תמונת רקע - מצב בהיר")}</Label>
-                                <div className="mt-2 flex items-center gap-4">
+                                <ImageUploadField id="bg-upload" label={t("תמונת רקע - מצב בהיר")} transfer={lightImage}>
                                     <Input id="background_image_url" value={settings.background_image_url} onChange={e => handleSettingChange('background_image_url', e.target.value)} placeholder={t("הדבק URL או העלה קובץ")} />
-                                     <Input id="bg-upload" type="file" accept="image/*" onChange={e => handleFileChange(e, 'background_image_url')} disabled={isUploading} className="hidden" />
-                                     <Label htmlFor="bg-upload" className="cursor-pointer">
-                                        {isUploading ? <Loader2 className="h-5 w-5 animate-spin" /> : <UploadCloud className="h-5 w-5" />}
-                                    </Label>
-                                </div>
+                                </ImageUploadField>
                                 {settings.background_image_url && <img src={settings.background_image_url} alt={t("רקע בהיר")} className="h-32 w-auto mt-2 rounded-lg object-cover border" />}
                             </div>
                             <div>
                                 <Label htmlFor="bg-dark-upload">{t("תמונת רקע - מצב כהה")}</Label>
-                                <div className="mt-2 flex items-center gap-4">
+                                <ImageUploadField id="bg-dark-upload" label={t("תמונת רקע - מצב כהה")} transfer={darkImage}>
                                     <Input id="background_image_dark_url" value={settings.background_image_dark_url} onChange={e => handleSettingChange('background_image_dark_url', e.target.value)} placeholder={t("הדבק URL או העלה קובץ")} />
-                                     <Input id="bg-dark-upload" type="file" accept="image/*" onChange={e => handleFileChange(e, 'background_image_dark_url')} disabled={isUploading} className="hidden" />
-                                     <Label htmlFor="bg-dark-upload" className="cursor-pointer">
-                                        {isUploading ? <Loader2 className="h-5 w-5 animate-spin" /> : <UploadCloud className="h-5 w-5" />}
-                                    </Label>
-                                </div>
+                                </ImageUploadField>
                                 {settings.background_image_dark_url && <img src={settings.background_image_dark_url} alt={t("רקע כהה")} className="h-32 w-auto mt-2 rounded-lg object-cover border" />}
                                 <p className="text-xs text-gray-500 mt-1">{t("אם לא תוגדר תמונה למצב כהה, תשמש תמונת הרקע של מצב בהיר")}</p>
                             </div>

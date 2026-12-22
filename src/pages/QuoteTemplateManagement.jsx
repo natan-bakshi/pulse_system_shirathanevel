@@ -1,5 +1,7 @@
+import ImageUploadField from '@/components/images/ImageUploadField';
+import useImageTransfer from '@/components/images/useImageTransfer';
+import ImageEnabledQuill from '@/components/images/ImageEnabledQuill';
 import React, { useState, useEffect, useCallback, useMemo } from "react";
-import ReactQuill from 'react-quill';
 import 'react-quill/dist/quill.snow.css';
 import { base44 } from "@/api/base44Client";
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -9,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Save, Plus, Trash2, Loader2, Edit, UploadCloud, FileText } from "lucide-react";
+import { Save, Plus, Trash2, Loader2, Edit, FileText } from "lucide-react";
 import ManualQuoteTabs from "@/components/manualQuote/ManualQuoteTabs";
 import OrganizerTypesTab from "@/components/quotes/OrganizerTypesTab";
 import EnglishDraftButton from "@/i18n/EnglishDraftButton";
@@ -156,7 +158,7 @@ function TemplateEditor({ template, onSave, onCancel, concepts, isSaving }) {
 
                     <div>
                     <Label>{t('תוכן')}</Label>
-            <ReactQuill 
+            <ImageEnabledQuill 
                 theme="snow" 
                 value={content} 
                 onChange={setContent}
@@ -178,7 +180,7 @@ function TemplateEditor({ template, onSave, onCancel, concepts, isSaving }) {
                   <p className="text-xs text-amber-700">The Hebrew concept name has changed.</p>}
               </div>}
               <div><Label>English content</Label>
-                <ReactQuill theme="snow" value={english.content||''}
+                <ImageEnabledQuill theme="snow" value={english.content||''}
                   onChange={v=>updateEnglish('content',v)} modules={quillModules}
                   formats={quillFormats} style={{direction:'ltr'}} readOnly={isSaving}/>
                 <EnglishDraftButton source={content||''} kind={template.template_type==='concept_intro'?'quote_intro':'quote_terms'}
@@ -262,8 +264,7 @@ function QuoteSettings({ isSaving, setIsSaving }) {
         setLocalSettings(prev => ({ ...prev, [key]: value }));
     }, []);
 
-    const handleFileUpload = useCallback(async (e) => {
-        const file = e.target.files[0];
+    const handleFileUpload = useCallback(async (file) => {
         if (!file) return;
         
         setIsUploading(true);
@@ -279,6 +280,7 @@ function QuoteSettings({ isSaving, setIsSaving }) {
             setIsUploading(false);
         }
     }, []);
+    const backgroundImage=useImageTransfer({onFile:handleFileUpload,disabled:isUploading||isSaving});
 
     const handleSaveSettings = useCallback(async () => {
         setIsSaving(true);
@@ -365,29 +367,13 @@ function QuoteSettings({ isSaving, setIsSaving }) {
                     
                     <div>
                         <Label>{t('תמונת רקע')}</Label>
-                        <div className="mt-2 flex items-center gap-4">
+                        <ImageUploadField id="background-upload" label={t('תמונת רקע')} transfer={backgroundImage}>
                             <Input
                                 value={localSettings.quote_background_image}
                                 onChange={(e) => handleSettingChange('quote_background_image', e.target.value)}
                                 placeholder={t("הדבק URL או העלה קובץ")}
                             />
-                            <Input
-                                type="file"
-                                accept="image/*"
-                                onChange={handleFileUpload}
-                                disabled={isUploading}
-                                className="hidden"
-                                id="background-upload"
-                            />
-                            <Label htmlFor="background-upload" className="cursor-pointer">
-                                <Button asChild variant="outline" disabled={isUploading}>
-                                    <span>
-                                        {isUploading ? <Loader2 className="h-4 w-4 animate-spin ml-2" /> : <UploadCloud className="h-4 w-4 ml-2" />}
-                                        {t('העלה')}
-                                    </span>
-                                </Button>
-                            </Label>
-                        </div>
+                        </ImageUploadField>
                         {localSettings.quote_background_image && (
                             <img src={localSettings.quote_background_image} alt={t("רקע")} className="h-32 w-auto mt-2 rounded-lg object-cover border" />
                         )}
@@ -507,7 +493,7 @@ function QuoteSettings({ isSaving, setIsSaving }) {
 
             </CardContent>
             <CardFooter>
-                <Button onClick={handleSaveSettings} disabled={isSaving}>
+                <Button onClick={handleSaveSettings} disabled={isSaving||isUploading||backgroundImage.busy}>
                     {isSaving ? <Loader2 className="h-4 w-4 animate-spin ml-2" /> : <Save className="h-4 w-4 ml-2" />}
                     {t("שמור הגדרות")}
                 </Button>

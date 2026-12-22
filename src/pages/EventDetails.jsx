@@ -799,9 +799,8 @@ function EventDetailsBody() {
     }
   }, [eventId, allInclusiveData, editableServices, eventServices, loadEventData]);
 
-  const handleUploadReceipt = useCallback(async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const handleUploadReceipt = useCallback(async (file) => {
+    if (!file || paymentSaveRef.current) return;
     
     setUploadingReceipt(true);
     

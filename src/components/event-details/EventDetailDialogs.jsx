@@ -1,3 +1,5 @@
+import ImageUploadField from '@/components/images/ImageUploadField';
+import useImageTransfer from '@/components/images/useImageTransfer';
 import React from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -37,9 +39,11 @@ export function ExportDialog({ open, onOpenChange, exportOptions, setExportOptio
 
 export function PaymentDialog({ savingPayment=false, open, onOpenChange, paymentForm, setPaymentForm, onAddPayment, onUploadReceipt, uploadingReceipt, eventPrimaryCurrency, exchangeRate = 3.6 }) {
   const {t: uiTranslate}=useLanguage();
+  const receipt=useImageTransfer({onFile:onUploadReceipt,disabled:!open||savingPayment||uploadingReceipt});
+  const uploadBusy=uploadingReceipt||receipt.busy;
   return (
-    <Dialog open={open} onOpenChange={next=>{if(!savingPayment)onOpenChange(next);}}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto">
+    <Dialog open={open} onOpenChange={next=>{if(!savingPayment&&!uploadBusy)onOpenChange(next);}}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto" onPaste={receipt.onPaste}>
         <DialogHeader><DialogTitle>{uiTranslate("הוספת תשלום")}</DialogTitle></DialogHeader>
         <fieldset disabled={savingPayment} className="min-w-0 space-y-4">
           <div><Label>{uiTranslate("סכום")}</Label><Input type="number" value={paymentForm.amount} onChange={(e) => setPaymentForm({ ...paymentForm, amount: e.target.value })} placeholder="0" /></div>
@@ -84,15 +88,15 @@ export function PaymentDialog({ savingPayment=false, open, onOpenChange, payment
           <div>
             <Label>{uiTranslate("אסמכתא (תמונה)")}</Label>
             <div className="space-y-2">
-              <Input type="file" accept="image/*" onChange={onUploadReceipt} disabled={uploadingReceipt} />
+              <ImageUploadField label={uiTranslate("אסמכתא (תמונה)")} transfer={receipt}/>
               {uploadingReceipt && <div className="text-sm text-gray-500 flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" /><span>{uiTranslate("מעלה קובץ...")}</span></div>}
               {paymentForm.receipt_image_url && <div className="flex items-center gap-2 text-sm text-green-600"><FileText className="h-4 w-4" /><span>{uiTranslate("אסמכתא הועלתה בהצלחה")}</span></div>}
             </div>
           </div>
         </fieldset>
         <DialogFooter>
-          <Button type="button" disabled={savingPayment} variant="outline" onClick={() => onOpenChange(false)}>{uiTranslate("ביטול")}</Button>
-          <Button type="button" onClick={onAddPayment} disabled={uploadingReceipt||savingPayment} aria-busy={savingPayment}>{savingPayment?<span role="status" className="flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin"/>{uiTranslate("שומר...")}</span>:uiTranslate("הוסף תשלום")}</Button>
+          <Button type="button" disabled={savingPayment||uploadBusy} variant="outline" onClick={() => onOpenChange(false)}>{uiTranslate("ביטול")}</Button>
+          <Button type="button" onClick={onAddPayment} disabled={uploadBusy||savingPayment} aria-busy={savingPayment}>{savingPayment?<span role="status" className="flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin"/>{uiTranslate("שומר...")}</span>:uiTranslate("הוסף תשלום")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

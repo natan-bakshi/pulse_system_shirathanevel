@@ -1,5 +1,10 @@
 /** Fixed labels for internal screens; do not include customer records or identifiers. */
 export const componentLabels=Object.freeze({
+  "בחר תמונה": "Choose an image",
+  "אפשר להדביק תמונה או לגרור לכאן": "Paste an image or drag it here",
+  "יש לבחור קובץ תמונה תקין": "Choose a valid image file",
+  "לא ניתן להעלות את התמונה. נסו שוב.": "Unable to upload the image. Try again.",
+  "התמונה צורפה": "Image attached",
   "הצהרת נגישות": "Accessibility statement",
   "נגישות": "Accessibility",
   "הצהרת נגישות | שירת הנבל": "Accessibility statement | Shirat HaNevel",

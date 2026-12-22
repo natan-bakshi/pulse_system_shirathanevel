@@ -1,3 +1,6 @@
+import ImageUploadField from '@/components/images/ImageUploadField';
+import useImageTransfer from '@/components/images/useImageTransfer';
+import {readImageDataURL} from '@/components/images/imageTransfer';
 import {israelDateTime} from "@/lib/israelDate";
 import AgreementChargeForm from "./AgreementChargeForm";
 import React, { useEffect, useState } from "react";
@@ -56,7 +59,16 @@ function CardPanel({ event, onChanged, fallbackEmail }) {
   const [reference, setReference] = useState("");
   const [providerPaymentId, setProviderPaymentId] = useState("");
   const [consentImage,setConsentImage]=useState("");
-  const evidenceInput=<label className="block">{uiTranslate("צילום תכתובת או אישור (במקום מספר או בנוסף לו)")}<input className={inputClass} type="file" accept="image/png,image/jpeg" onChange={async e=>{const f=e.target.files?.[0];setConsentImage("");if(!f)return;if(f.size>2*1024*1024||!["image/png","image/jpeg"].includes(f.type)){setMessage(uiTranslate("יש לבחור PNG או JPEG עד 2MB"));e.target.value="";return;}const r=new FileReader();r.onload=()=>setConsentImage(String(r.result));r.readAsDataURL(f);}}/><span className="text-xs text-gray-600">{uiTranslate("צילום ההסכמה נשמר באופן פרטי. אין לצרף צילום כרטיס אשראי או פרטי אשראי.")}</span></label>;
+  const evidenceLabel=uiTranslate("צילום תכתובת או אישור (במקום מספר או בנוסף לו)");
+  const evidence=useImageTransfer({accept:'image/png,image/jpeg',maxBytes:2*1024*1024,
+    disabled:busy||!['customer','setup'].includes(mode),
+    invalidMessage:uiTranslate("יש לבחור PNG או JPEG עד 2MB"),
+    onInvalid:()=>setConsentImage(""),
+    onFile:async file=>{setConsentImage("");setConsentImage(await readImageDataURL(file));}});
+  const evidenceInput=<div className="space-y-1"><span>{evidenceLabel}</span>
+    <ImageUploadField transfer={evidence} label={evidenceLabel}/>
+    {consentImage&&<p role="status" className="text-xs text-green-700">{uiTranslate("התמונה צורפה")}</p>}
+    <span className="text-xs text-gray-600">{uiTranslate("צילום ההסכמה נשמר באופן פרטי. אין לצרף צילום כרטיס אשראי או פרטי אשראי.")}</span></div>;
   const key = ["storedCard", event.id];
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: key, queryFn: () => storedCardAction("status", { eventId: event.id }), staleTime: 30000
@@ -187,8 +199,8 @@ function CardPanel({ event, onChanged, fallbackEmail }) {
         </div>}
       </>}
       {message && <p role="status" className="text-sm whitespace-pre-line">{message}</p>}
-      <Dialog open={!!mode} onOpenChange={open => { if (!open && !busy) setMode(null); }}>
-        <DialogContent dir="rtl" className="max-h-[85vh] overflow-y-auto">
+      <Dialog open={!!mode} onOpenChange={open => { if (!open && !busy && !evidence.busy) setMode(null); }}>
+        <DialogContent dir="rtl" className="max-h-[85vh] overflow-y-auto" onPaste={['customer','setup'].includes(mode)?evidence.onPaste:undefined}>
           <DialogHeader><DialogTitle>{mode === "customer" ? uiTranslate("לקוח משלם") : mode === "setup" ? "שמירת כרטיס ללקוח" : "חיוב כרטיס שמור"}</DialogTitle>
             <DialogDescription>{uiTranslate("הכרטיס משותף לכל האירועים המשויכים ללקוח המשלם.")}</DialogDescription></DialogHeader>
           {mode === "customer" && <div className="space-y-3">
@@ -212,7 +224,7 @@ function CardPanel({ event, onChanged, fallbackEmail }) {
             <label className="block">{uiTranslate("אסמכתא להסכמת הלקוח")}<Input value={reference} onChange={e => setReference(e.target.value)} placeholder={uiTranslate("מספר הסכם או הפניה להסכמה מתועדת")} /></label>
             {evidenceInput}
             <label className="flex gap-2"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} />{uiTranslate("התקבלה הסכמת הלקוח לשמירת הכרטיס ולחיובים בהתאם להסכם")}</label>
-            <Button disabled={busy || !form.name.trim() || !form.phone.trim() || !(form.email.trim() || fallbackEmail) || !consent || (!reference.trim() && !consentImage)} onClick={() => run(async () => {
+            <Button disabled={evidence.busy || busy || !form.name.trim() || !form.phone.trim() || !(form.email.trim() || fallbackEmail) || !consent || (!reference.trim() && !consentImage)} onClick={() => run(async () => {
               const result = await storedCardAction("create_customer_and_setup", {
                 eventId: event.id, ...form, consentConfirmed: consent, consentReference: reference, consentImage
               });
@@ -229,7 +241,7 @@ function CardPanel({ event, onChanged, fallbackEmail }) {
             <label className="block">{uiTranslate("אסמכתא להסכמת הלקוח")}<Input value={reference} onChange={e => setReference(e.target.value)} placeholder={uiTranslate("מספר הסכם או הפניה להסכמה מתועדת")} /></label>
             {evidenceInput}
             <label className="flex gap-2"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} />{uiTranslate("התקבלה הסכמת הלקוח לשמירת הכרטיס ולחיובים בהתאם להסכם")}</label>
-            <Button disabled={busy || !(customer?.email || fallbackEmail) || !consent || (!reference.trim() && !consentImage)} onClick={() => run(async () => {
+            <Button disabled={evidence.busy || busy || !(customer?.email || fallbackEmail) || !consent || (!reference.trim() && !consentImage)} onClick={() => run(async () => {
               await storedCardAction("setup", { eventId: event.id, customerId: customer.id, consentConfirmed: consent, consentReference: reference, consentImage });
               setMode(null); await changed();
             })}>{uiTranslate("צור קישור לשמירת כרטיס")}</Button>

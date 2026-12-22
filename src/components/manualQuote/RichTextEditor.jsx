@@ -1,3 +1,5 @@
+import useImageTransfer from '@/components/images/useImageTransfer';
+import {readImageDataURL} from '@/components/images/imageTransfer';
 import React, { useCallback, useEffect } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
@@ -81,6 +83,17 @@ export default function RichTextEditor({ value, onChange, placeholder = 'הקל�
     }
   });
 
+  // Preserve Tiptap's existing base64 image format and URL insertion.
+  // Only actual binary files are intercepted; text and internal image moves
+  // remain ProseMirror's native paste/drop operations.
+  const imageTransfer=useImageTransfer({disabled:!editor||!editor.isEditable,onFile:async file=>{
+    if(!editor||editor.isDestroyed||!editor.isEditable)return;
+    const position=editor.state.selection.from;
+    const src=await readImageDataURL(file);
+    if(editor.isDestroyed||!editor.isEditable)return;
+    editor.commands.insertContentAt(Math.min(position,editor.state.doc.content.size),{type:'image',attrs:{src}});
+  }});
+
   // Sync external value changes (e.g., when loading data from server) without breaking caret
   useEffect(() => {
     if (!editor) return;
@@ -102,8 +115,11 @@ export default function RichTextEditor({ value, onChange, placeholder = 'הקל�
   return (
     <div className="rich-text-editor border rounded-lg bg-white overflow-hidden">
       <RichTextToolbar editor={editor} />
-      <div className="border-t">
+      <div className="border-t" onPasteCapture={imageTransfer.onPaste} onDragOverCapture={imageTransfer.onDragOver}
+        onDragLeave={imageTransfer.onDragLeave} onDropCapture={imageTransfer.onDrop}>
         <EditorContent editor={editor} placeholder={placeholder} />
+        <p className="px-3 pb-1 text-xs text-muted-foreground">{uiTranslate(imageTransfer.busy?'מעלה קובץ...':'אפשר להדביק תמונה או לגרור לכאן')}</p>
+        {imageTransfer.error&&<p role="alert" className="px-3 text-xs text-destructive">{imageTransfer.error}</p>}
       </div>
       {/* Editor styling */}
       <style>{`
