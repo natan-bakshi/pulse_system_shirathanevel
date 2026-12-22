@@ -158,7 +158,7 @@ function TemplateEditor({ template, onSave, onCancel, concepts, isSaving }) {
 
                     <div>
                     <Label>{t('תוכן')}</Label>
-            <ImageEnabledQuill 
+            <ImageEnabledQuill
                 theme="snow" 
                 value={content} 
                 onChange={setContent}
