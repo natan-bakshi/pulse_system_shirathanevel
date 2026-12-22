@@ -1,3 +1,4 @@
+import {useLeadManagement} from "@/components/lead-management/LeadManagement";
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { base44 } from '@/api/base44Client';
@@ -30,6 +31,8 @@ export default function EventManagement() {
         staleTime: 5 * 60 * 1000,
         cacheTime: 10 * 60 * 1000
     });
+
+    const leadManagement=useLeadManagement(appSettings);
 
     // Note: updateExpiredEvents now runs in background — no blocking on initial load.
     const { data: events = [], isLoading: eventsLoading } = useQuery({
@@ -185,7 +188,8 @@ export default function EventManagement() {
                             {filteredEvents.map(event => (
                                 <EventCard 
                                     key={event.id} 
-                                    event={event} 
+                                    event={event}
+                                    leadManagement={leadManagement}
                                     totals={calculateTotals(event)}
                                     onEdit={handleEdit} 
                                     onDelete={handleDelete} 

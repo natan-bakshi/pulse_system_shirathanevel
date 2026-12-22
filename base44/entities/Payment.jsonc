@@ -2,6 +2,8 @@
   "name": "Payment",
   "type": "object",
   "properties": {
+    "closing_followup_seen": {"type": "boolean"},
+    "closing_followup_recorded_at": {"type": "string", "description": "First successful provider approval for the closing notice"},
     "stored_card_operation_id": {
       "type": "string"
     },

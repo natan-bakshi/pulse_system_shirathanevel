@@ -456,7 +456,7 @@ export default Deno.serve(async req=>{
    const bound=await client.entities.Event.updateMany({id:body.eventId,updated_date:p.event.updated_date},{$set:{closing_agreement_id:a.id,closing_manual_override:false,closing_payment_only_approved:false,...(customer?{billing_customer_id:customer.id}:{})}});
    if(bound.updated!==1)throw new AgreementError("האירוע השתנה; הטיוטה לא הופעלה",409);
    for(const previous of old.filter(x=>x.active)){
-    await client.entities.EventAgreement.update(previous.id,{active:false,superseded_by_id:a.id,link_hash:"",session_hash:"",otp_hash:""});
+    await client.entities.EventAgreement.update(previous.id,{active:false,superseded_by_id:a.id,link_hash:"",completion_link_hash:"",completion_link_token:"",session_hash:"",otp_hash:""});
     await audit(client,previous,"superseded",user.id,{new_agreement_id:a.id});
    }
    await client.entities.EventAgreement.update(a.id,{active:true});
@@ -492,7 +492,7 @@ export default Deno.serve(async req=>{
       {reviewed:true,prior_delivery_ambiguous:true});
     }
     const token=crypto.randomUUID()+crypto.randomUUID();
-    a=await client.entities.EventAgreement.update(a.id,{link_hash:await digest(token),link_expires_at:"",link_issued_revision:a.revision,otp_window_started_at:"",otp_sent_at:"",otp_sends:0,otp_attempts:0,otp_hash:"",session_hash:"",state:a.signed_at?a.state:"issued"});
+    a=await client.entities.EventAgreement.update(a.id,{link_hash:await digest(token),completion_link_hash:"",completion_link_token:"",link_expires_at:"",link_issued_revision:a.revision,otp_window_started_at:"",otp_sent_at:"",otp_sends:0,otp_attempts:0,otp_hash:"",session_hash:"",state:a.signed_at?a.state:"issued"});
     const url=APP+"/EventClosing?id="+a.id+"#token="+token;
     await audit(client,a,"link_issued",user.id,{expires_at:null,valid_until_replaced:true});
     if(body.send===true){
@@ -525,7 +525,7 @@ export default Deno.serve(async req=>{
     return Response.json({url});
    }
    if(action==="cancel"){
-    await client.entities.EventAgreement.update(a.id,{active:false,state:"cancelled",cancelled_at:new Date().toISOString(),link_hash:"",session_hash:""});
+    await client.entities.EventAgreement.update(a.id,{active:false,state:"cancelled",cancelled_at:new Date().toISOString(),link_hash:"",completion_link_hash:"",completion_link_token:"",session_hash:""});
     await audit(client,a,"cancelled",user.id);return Response.json({success:true});
    }
    if(action==="pdf"){

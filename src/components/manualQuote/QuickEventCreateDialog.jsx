@@ -1,3 +1,5 @@
+import {leadFieldsOnSave} from "@/components/lead-management/LeadManagement";
+import {useQueryClient} from "@tanstack/react-query";
 import React, { useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -13,6 +15,7 @@ import {useLanguage} from '@/i18n/LanguageProvider';
  */
 export default function QuickEventCreateDialog({ open, onOpenChange, onCreated }) {
   const {t: uiTranslate}=useLanguage();
+  const leadCache=useQueryClient();
   const [eventName, setEventName] = useState('');
   const [eventDate, setEventDate] = useState('');
   const [familyName, setFamilyName] = useState('');
@@ -42,7 +45,8 @@ export default function QuickEventCreateDialog({ open, onOpenChange, onCreated }
         event_name: eventName.trim(),
         event_date: eventDate,
         family_name: familyName.trim() || eventName.trim(),
-        status: 'quote'
+        status: 'quote',
+        ...await leadFieldsOnSave(leadCache,null,'quote',null)
       });
       onCreated?.(created);
       reset();

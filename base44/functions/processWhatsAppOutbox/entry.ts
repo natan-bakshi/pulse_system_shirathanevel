@@ -44,6 +44,13 @@ Deno.serve(async (req) => {
         console.error('[WhatsAppOutbox] Watchdog heartbeat could not be persisted');
       }
     }
+    if(wakeReason==='watchdog'&&client.asServiceRole.entities.AppSettings){
+      try{
+        const {sweepIncompleteClosings}=await import('../../shared/closingCompletion.ts');
+        const {enqueueWhatsApp}=await import('../../shared/whatsappOutbox.ts');
+        await sweepIncompleteClosings(client,enqueueWhatsApp);
+      }catch{console.warn('[ClosingCompletion] sweep deferred');}
+    }
     // Disabled/paused queues still have an observable watchdog heartbeat.
     // Preserve the existing no-extra-read behavior while the queue is paused.
     if(!controlRows[0].enabled || controlRows[0].paused){

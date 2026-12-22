@@ -69,7 +69,7 @@ async function finishCharge(client, operation, customer, config) {
     });
     payment = await client.entities.Payment.update(payment.id, { financial_document_id: doc.id });
   }
-  await client.entities.Payment.update(payment.id, { payment_status: "completed", ...(operation.agreement_id ? {agreement_verified:true} : {}), invoice4u_clearing_status: "approved",
+  await client.entities.Payment.update(payment.id, { payment_status: "completed", ...(payment.payment_status!=="completed"?{closing_followup_recorded_at:new Date().toISOString(),closing_followup_seen:false}:{}), ...(operation.agreement_id ? {agreement_verified:true} : {}), invoice4u_clearing_status: "approved",
     invoice4u_payment_id: operation.provider_payment_id, invoice4u_document_number: operation.provider_document_number || "",
     auth_number: operation.provider_auth_number || "" });
   await client.entities.StoredCardOperation.update(operation.id, { state: "completed" });

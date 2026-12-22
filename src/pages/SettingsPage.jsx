@@ -1,3 +1,4 @@
+import {LeadManagementSettings} from "@/components/lead-management/LeadManagement";
 import {FollowupSettings} from "@/components/quotes/QuoteFollowup";
 import React, { useState, useEffect, useCallback } from "react";
 import { base44 } from "@/api/base44Client";
@@ -286,6 +287,7 @@ export default function SettingsPage() {
                 </TabsContent>
 
                 <TabsContent value="general" className="space-y-6 mt-6">
+                    <LeadManagementSettings settings={appSettings}/>
                     <Card className="bg-white/95 backdrop-blur-sm shadow-xl">
                         <CardHeader><CardTitle className="flex items-center gap-2"><Building className="h-5 w-5" />{t("פרטים כלליים")}</CardTitle></CardHeader>
                         <CardContent className="space-y-4">

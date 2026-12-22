@@ -62,7 +62,7 @@ export default async function(req) {
       update.financial_document_id = document.id;
       documentUrl = document.pdf_original_url || document.pdf_certified_url || "";
     }
-    await base44.asServiceRole.entities.Payment.update(payment.id, update);
+    await base44.asServiceRole.entities.Payment.update(payment.id, { ...update, ...(successful && payment.payment_status !== "completed" ? {closing_followup_recorded_at:new Date().toISOString(),closing_followup_seen:false} : {}) });
     let newInvoiceHandled=false;
     if(successful && payment.auto_invoice_mode===HOSTED_INVOICE_MODE){
       const confirmed=await base44.asServiceRole.entities.Payment.get(payment.id);

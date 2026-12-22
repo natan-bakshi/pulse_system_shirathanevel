@@ -51,6 +51,7 @@ export async function completeAgreementDeposit(client,payment,data=null) {
    });documentId=document.id;
   }
   await client.entities.Payment.update(payment.id,{payment_status:"completed",agreement_verified:true,invoice4u_clearing_status:"approved",
+   ...(payment.agreement_verified!==true?{closing_followup_recorded_at:new Date().toISOString(),closing_followup_seen:false}:{}),
    invoice4u_payment_id:d.PaymentId,invoice4u_document_number:d.DocumentNumber,financial_document_id:documentId,auth_number:d.AuthNumber,card_suffix:/^\d{4}$/.test(d.CardSuffix)?d.CardSuffix:""});
   const a=await client.entities.EventAgreement.get(payment.agreement_id);
   if(a)await audit(client,a,"deposit_verified","provider",{payment_id:payment.id,amount:payment.amount});
