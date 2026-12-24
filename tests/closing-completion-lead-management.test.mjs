@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {initialLeadFields,closedLeadFields,parseLeadConfig} from '../base44/shared/leadManagement.js';
+import {initialLeadFields,closedLeadFields,parseLeadConfig,israelDate} from '../base44/shared/leadManagement.js';
 import {leadMutationFields} from '../base44/shared/leadManagementServer.ts';
 import {eligiblePayment,openEvent,missingSteps,completionCopy,sweepIncompleteClosings,inspectClosingCompletionJob} from '../base44/shared/closingCompletion.ts';
 import {checkAgreementAccess,renewalMessage,replacementMessage} from '../base44/shared/agreementLink.ts';
@@ -91,11 +91,11 @@ test('lead defaults, manual and automatic attribution and disabled state',async(
  const off=parseLeadConfig([]),on={enabled:true,defaultOwner:'creator',defaultHandler:'owner'};
  assert.deepEqual(initialLeadFields(off,'u1',['u1'],'quote'),{});
  assert.deepEqual(initialLeadFields(on,'u1',['u1'],'quote'),{lead_owner_id:'u1',lead_handler_id:'u1'});
- assert.deepEqual(initialLeadFields({...on,defaultOwner:'u2',defaultHandler:'creator'},'u1',['u1','u2'],'confirmed'),{lead_owner_id:'u2',lead_handler_id:'u1',lead_closed_by_id:'u1'});
+ assert.deepEqual(initialLeadFields({...on,defaultOwner:'u2',defaultHandler:'creator'},'u1',['u1','u2'],'confirmed','2026-12-24'),{lead_owner_id:'u2',lead_handler_id:'u1',lead_closed_by_id:'u1',lead_closed_date:'2026-12-24'});
  assert.deepEqual(closedLeadFields(on,'confirmed','in_progress','u2'),{});
- assert.deepEqual(closedLeadFields(on,'quote','confirmed','u2'),{lead_closed_by_id:'u2'});
+ assert.deepEqual(closedLeadFields(on,'quote','confirmed','u2','2026-12-24'),{lead_closed_by_id:'u2',lead_closed_date:'2026-12-24'});
  const db={AppSettings:{filter:async()=>[{setting_key:'lead_management_v1',setting_value:JSON.stringify(on)}]}};
- assert.deepEqual(await leadMutationFields(db,{status:'quote'},'confirmed','u1'),{lead_closed_by_id:'u1'});
+ assert.deepEqual(await leadMutationFields(db,{status:'quote'},'confirmed','u1'),{lead_closed_by_id:'u1',lead_closed_date:israelDate()});
  assert.deepEqual(await leadMutationFields(db,{status:'quote'},'confirmed','u1',{}),{});
 });
 test('replacement payment is not lost when the original payment was reversed',async()=>{

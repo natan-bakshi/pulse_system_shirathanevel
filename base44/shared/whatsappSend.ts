@@ -1,7 +1,7 @@
 import { assertHolyDaySendAllowed, resolveHolyDayDelay } from './quietHours.ts';
 // Common WhatsApp entry point. All business callers enqueue; only the outbox worker
 // may invoke sendWhatsAppTransport. No message-type-specific delay/retry here.
-import { sanitizeText, LIMITS } from './notificationValidation.ts';
+import { sanitizeText, LIMITS, PULSE_ORIGIN } from './notificationValidation.ts';
 import { sendWasenderTextToChat, sendWasenderDocumentToChat } from './wasenderSend.ts';
 import { enqueueWhatsApp, readWhatsAppQueueControl } from './whatsappOutbox.ts';
 import { resolveWhatsAppProvider } from './whatsappProviderConfig.ts';
@@ -322,9 +322,27 @@ export async function sendWhatsAppTransport(job, provider, client,
       job.interactive_qa_required===true);
   }
   if(provider==='wasender')return sendWasenderTextToChat(chatId,text);
-  // Agreement verification codes always use plain sendMessage. The Green beta
-  // copy button was reported "delivered" but never appeared on a customer's
-  // iPhone (2026-12-24), so an accepted button is not proof the code is visible.
+  // WhatsApp phones silently drop a native "copy" button from non-enterprise
+  // senders although Green reports it as delivered (reproduced 2026-12-24 on
+  // iPhone and Android). A "url" button is shown, so the copy action runs on our
+  // own page. Derived only from this OTP message; the code stays in the visible
+  // text and in the URL fragment, which browsers never send to a server.
+  if(job.source_type==='agreement'&&job.source_id&&job.message_type==='text'&&
+     job.idempotency_key?.startsWith(job.source_id+':otp:')){
+    const codes=[...new Set(text.match(/(?<![0-9])[0-9]{6}(?![0-9])/g)||[])];
+    if(codes.length===1){
+      const hebrew=/[א-ת]/.test(text);
+      try{
+        return await callGreenApi('sendInteractiveButtons',{chatId,body:text,
+          buttons:[{type:'url',buttonId:'agreement_otp_copy',buttonText:hebrew?'העתקת קוד':'Copy code',
+            url:PULSE_ORIGIN+'/CopyCode'+(hebrew?'':'?lang=en')+'#'+codes[0]}]});
+      }catch(error){
+        // Never resend after a timeout, missing receipt or ambiguous result.
+        if(error?.deliveryUncertain!==false||![400,403].includes(error?.errorCode))throw error;
+        return callGreenApi('sendMessage',{chatId,message:text});
+      }
+    }
+  }
   // This is a text-only, per-template owner opt-in. Interactive messages
   // above already returned and can NEVER acquire quotedMessageId.
   // If proof is unavailable we still send the original text exactly once.

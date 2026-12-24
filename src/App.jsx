@@ -23,6 +23,7 @@ const MainPage = mainPageKey ? Pages[mainPageKey] : <></>;
 const ContactDirectory = React.lazy(() => import('@/pages/ContactDirectory'));
 const BarMitzvahCalculator = React.lazy(() => import('@/pages/BarMitzvahCalculator'));
 const EventClosing = React.lazy(() => import("@/pages/EventClosing"));
+const CopyCode = React.lazy(() => import("@/pages/CopyCode"));
 const BillingDashboard = React.lazy(() => import('@/pages/BillingDashboard'));
 const ModularQuoteView = React.lazy(() => import('@/pages/ModularQuoteView'));
 
@@ -106,6 +107,7 @@ const AuthenticatedApp = () => {
 const AccessibilityStatement=React.lazy(()=>import('@/components/legal/AccessibilityStatement'));
 function App() {
   if(window.location.pathname.replace(/\/$/, '') === '/EventClosing') return <Suspense fallback={<PageLoadingFallback/>}><EventClosing/></Suspense>;
+  if(window.location.pathname.replace(/\/$/, '') === '/CopyCode') return <Suspense fallback={<PageLoadingFallback/>}><CopyCode/></Suspense>;
 
   return (
     <LanguageProvider>

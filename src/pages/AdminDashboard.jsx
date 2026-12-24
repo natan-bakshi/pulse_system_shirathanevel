@@ -1,4 +1,3 @@
-import {useLeadManagement,LeadSummary} from "@/components/lead-management/LeadManagement";
 import { refreshEventStatus } from '@/lib/eventStatus';
 import {withLegacySupplierReplyRevisions} from '../../base44/shared/legacySupplierReplyRevisions.ts';
 import React, { useState, useEffect, useCallback, useMemo } from "react";
@@ -40,7 +39,6 @@ export default function AdminDashboard() {
 
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const leadManagement=useLeadManagement();
   const calendarMonth = new URLSearchParams(window.location.search).get('month');
   const calendarInitialDate = calendarMonth ? new Date(`${calendarMonth}-01T12:00:00`) : null;
 
@@ -525,7 +523,6 @@ export default function AdminDashboard() {
                               <div className="min-w-0 flex-1">
                                 <h4 className="font-medium text-gray-900 break-words">{event.event_name}</h4>
                                 <p className="text-sm text-gray-600 break-words">{getEventDisplayName(event)}</p>
-                                <LeadSummary event={event} management={leadManagement} compact/>
                                 <div className="flex items-center gap-2 mt-1">
                                   <Calendar className="h-3 w-3 text-gray-400" />
                                   <span className="text-xs text-gray-500">

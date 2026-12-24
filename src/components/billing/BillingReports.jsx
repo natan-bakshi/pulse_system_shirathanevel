@@ -7,6 +7,7 @@ import ReportFilters from "@/components/billing/reports/ReportFilters";
 import ReportSummaryCards from "@/components/billing/reports/ReportSummaryCards";
 import ReportCharts from "@/components/billing/reports/ReportCharts";
 import ReportDetailTable from "@/components/billing/reports/ReportDetailTable";
+import LeadClosingsReport from "@/components/lead-management/LeadClosingsReport";
 import OpenBalancesTable from "@/components/billing/reports/OpenBalancesTable";
 import { buildReportRows, buildStats, byStatusSeries, byTypeSeries, defaultFilters, downloadCsv, filterDocuments, monthlySeries, topEventsSeries } from "@/components/billing/reports/billingReportUtils";
 import {useLanguage} from '@/i18n/LanguageProvider';
@@ -59,6 +60,7 @@ export default function BillingReports({ documents = [], events = [], eventsById
         </CardContent>
       </Card>
 
+      <LeadClosingsReport />
       <OpenBalancesTable events={events} eventServices={eventServices} payments={allPayments} vatRate={vatRate} exchangeRate={exchangeRate} loading={balancesLoading} />
       <ReportSummaryCards stats={stats} />
       <ReportCharts monthly={monthly} byType={byType} byStatus={byStatus} topEvents={topEvents} />

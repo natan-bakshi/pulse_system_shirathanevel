@@ -12,7 +12,8 @@ export function cacheEventStatus(eventId, status) {
 // Called once, after the complete save. Only the server reads and calculates the status.
 export async function refreshEventStatus(eventId, scope = {}) {
   const { data } = await base44.functions.invoke('checkEventStatus', { ...scope, eventId });
-  if (!data?.success) throw new Error(data?.error || 'עדכון סטטוס האירוע נכשל');
+  if (!data?.success) throw Object.assign(new Error(data?.error || 'עדכון סטטוס האירוע נכשל'),
+    { code: data?.code, suppliers: data?.suppliers });
   for (const result of data.results || [data]) cacheEventStatus(result.eventId, result.newStatus);
   return data;
 }

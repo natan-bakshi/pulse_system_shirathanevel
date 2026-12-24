@@ -196,19 +196,31 @@ test('legacy message with no preview keeps the existing sendMessage transport un
  assert.deepEqual(requests[0].body,{chatId:job.chat_id,message:job.message_text});
 });
 
-test('agreement OTP is one plain text message, never a button and never resent',async()=>{
+test('agreement OTP uses a URL copy button, never the native copy type phones drop',async()=>{
  const job={source_type:'agreement',source_id:'agreement1',idempotency_key:'agreement1:otp:23',
   message_type:'text',message_text:'קוד האימות 001234. בתוקף 10 דקות',chat_id:'972501234567@c.us'};
  for(const status of [200,400,403,502]){
   const calls=[];
   globalThis.fetch=async(url,options)=>{
    calls.push({url,payload:JSON.parse(options.body)});
-   return {ok:status===200,status,json:async()=>({idMessage:'offline'})};
+   return {ok:calls.length>1||status===200,status,json:async()=>({idMessage:'offline'})};
   };
-  if(status===200)await sendWhatsAppTransport(job,'green',{});
-  else await assert.rejects(sendWhatsAppTransport(job,'green',{}));
-  assert.equal(calls.length,1);
-  assert.match(calls[0].url,/\/sendMessage\//);
-  assert.deepEqual(calls[0].payload,{chatId:job.chat_id,message:job.message_text});
+  if(status===502)await assert.rejects(sendWhatsAppTransport(job,'green',{}));
+  else await sendWhatsAppTransport(job,'green',{});
+  assert.equal(calls.length,[400,403].includes(status)?2:1);
+  assert.match(calls[0].url,/sendInteractiveButtons/);
+  assert.equal(calls[0].payload.body,job.message_text);
+  assert.deepEqual(calls[0].payload.buttons,[{type:'url',buttonId:'agreement_otp_copy',
+   buttonText:'העתקת קוד',url:'https://pulse-system.base44.app/CopyCode#001234'}]);
+  if(calls.length===2)assert.match(calls[1].url,/sendMessage/);
  }
+ const calls=[];
+ globalThis.fetch=async(url,options)=>{calls.push({url,payload:JSON.parse(options.body)});
+  return {ok:true,status:200,json:async()=>({idMessage:'offline'})};};
+ await sendWhatsAppTransport({...job,message_text:'Your code is 001234.'},'green',{});
+ assert.equal(calls[0].payload.buttons[0].buttonText,'Copy code');
+ assert.equal(calls[0].payload.buttons[0].url,'https://pulse-system.base44.app/CopyCode?lang=en#001234');
+ // An agreement message that is not a verification code keeps plain text.
+ await sendWhatsAppTransport({...job,idempotency_key:'agreement1:invitation:23'},'green',{});
+ assert.match(calls[1].url,/\/sendMessage\//);
 });

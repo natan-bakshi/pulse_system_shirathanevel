@@ -7,12 +7,12 @@ import {whatsappEnqueueReceiptState,isWhatsAppEnqueueConfirmed} from './whatsapp
 // arrival time / event date / template / recipient must produce a new key.
 // Never include "now", the worker provider, or rendered message text.
 export async function assignmentTransitionWhatsAppKey(input:{
-  kind:'arrival_notify'|'arrival_cancel'|'date_cancel'|'date_reconfirm';
+  kind:'arrival_notify'|'arrival_cancel'|'date_cancel'|'date_reconfirm'|'event_cancel';
   eventId:string;eventServiceId?:string;supplierId:string;templateId:string;
   oldEventDate?:string;oldEventTime?:string;eventDate?:string;eventTime?:string;
   supplierArrivalTime?:string;revision?:string;changeFingerprint?:string;
 }):Promise<string>{
-  const kinds=new Set(['arrival_notify','arrival_cancel','date_cancel','date_reconfirm']);
+  const kinds=new Set(['arrival_notify','arrival_cancel','date_cancel','date_reconfirm','event_cancel']);
   if(!kinds.has(input?.kind))throw new Error('Unsupported assignment transition kind');
   const eventId=String(input.eventId||'').trim();
   const supplierId=String(input.supplierId||'').trim();

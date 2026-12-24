@@ -3,6 +3,8 @@ import {initialLeadFields} from "../../../base44/shared/leadManagement.js";
 import {useQueryClient} from "@tanstack/react-query";
 import {providerPayment, recordedPayment} from '../../../base44/shared/paymentHistory.js';
 import { refreshEventStatus } from '@/lib/eventStatus';
+import { useEventCancellation } from './useEventCancellation';
+import { deleteEventService } from '@/lib/deleteEventService';
 import {withLegacySupplierReplyRevisions} from '../../../base44/shared/legacySupplierReplyRevisions.ts';
 import React, { useState, useEffect, useCallback } from "react";
 import { useNavigate } from 'react-router-dom';
@@ -41,6 +43,7 @@ import {useLanguage} from '@/i18n/LanguageProvider';
 
 export default function EventForm({ isOpen, onClose, onSave, event, initialDate }) {
   const {t: uiTranslate,dir}=useLanguage();
+  const {cancelEvent,cancellationDialog}=useEventCancellation();
   const leadCache=useQueryClient();
   const leadManagement=useLeadManagement();
   const [leadDraft,setLeadDraft]=useState(null);
@@ -562,6 +565,10 @@ export default function EventForm({ isOpen, onClose, onSave, event, initialDate 
       // Preserve the server's derived status when this form did not change the lifecycle.
       if (event && eventDataToSave.status === event.status) delete eventDataToSave.status;
       Object.assign(eventDataToSave,await leadFieldsOnSave(leadCache,event,formData.status,leadDraft));
+      // Cancelling is a separate last step: it notifies the assigned suppliers and
+      // needs approval, so the rest of the form must already be saved.
+      const cancelling = Boolean(event) && eventDataToSave.status === 'cancelled';
+      if (cancelling) { delete eventDataToSave.status; delete eventDataToSave.closing_manual_override; }
       let savedEvent;
       if (event) {
         await Event.update(event.id, eventDataToSave);
@@ -706,7 +713,7 @@ for (const serviceItem of servicesForSave) {
         }
         
         if (servicesToDelete.length > 0) {
-            await Promise.all(servicesToDelete.map(es => EventService.delete(es.id)));
+            await Promise.all(servicesToDelete.map(deleteEventService));
         }
         if (servicesToUpdate.length > 0) {
             await Promise.all(servicesToUpdate.map(item => EventService.update(item.id,
@@ -741,6 +748,7 @@ for (const serviceItem of servicesForSave) {
 
       const statusResult = await refreshEventStatus(savedEvent.id);
       savedEvent.status = statusResult.newStatus;
+      if (cancelling && await cancelEvent(savedEvent.id)) savedEvent.status = 'cancelled';
 
       onClose();
       await onSave(savedEvent);
@@ -778,9 +786,9 @@ for (const serviceItem of servicesForSave) {
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-6 p-3 sm:p-6">
 
-          {leadManagement.enabled&&<section className="rounded-lg border bg-gray-50 p-3 space-y-2">
+          {!event&&leadManagement.enabled&&<section className="rounded-lg border bg-gray-50 p-3 space-y-2">
             <h3 className="text-sm font-semibold">{dir==='ltr'?'Event responsibility':'אחריות על האירוע'}</h3>
-            <LeadFieldsEditor values={{...(event||initialLeadFields(leadManagement.config,leadManagement.user?.id,leadManagement.staff.map(u=>u.id),formData.status)),...leadDraft}} staff={leadManagement.staff} disabled={isSaving||!leadManagement.staffReady} includeClosed={!!event} onChange={(key,value)=>setLeadDraft(d=>({...d,[key]:value}))}/>
+            <LeadFieldsEditor values={{...initialLeadFields(leadManagement.config,leadManagement.user?.id,leadManagement.staff.map(u=>u.id),formData.status),...leadDraft}} staff={leadManagement.staff} disabled={isSaving||!leadManagement.staffReady} includeClosed={false} onChange={(key,value)=>setLeadDraft(d=>({...d,[key]:value}))}/>
           </section>}
           {/* Organizer Type Selector - at the very top */}
           <OrganizerTypeSelector
@@ -1156,6 +1164,7 @@ for (const serviceItem of servicesForSave) {
           </CardFooter>
         </form>
 
+        {cancellationDialog}
         {guestChangeDialog && (
           <GuestCountChangeDialog
             isOpen={!!guestChangeDialog}
