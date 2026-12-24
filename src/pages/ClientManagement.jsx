@@ -1,4 +1,3 @@
-import {useLeadManagement,LeadSummary} from "@/components/lead-management/LeadManagement";
 import { getEventContacts } from '@/lib/eventFields';
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { base44 } from "@/api/base44Client";
@@ -32,7 +31,6 @@ const ParentInfo = ({ parent }) => {
 
 export default function ClientManagement() {
   const {t}=useLanguage();
-  const leadManagement=useLeadManagement();
   const [searchTerm, setSearchTerm] = useState("");
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState("");
   const [sortBy, setSortBy] = useState("-event_date");
@@ -147,7 +145,6 @@ export default function ClientManagement() {
                 </Link>
               </CardHeader>
               <CardContent className="space-y-2 flex-grow">
-                <LeadSummary event={event} management={leadManagement}/>
                 <div className="flex items-center gap-2 text-sm">
                   <UserIcon className="h-4 w-4 text-gray-500" />
                   <span>{event.child_name || t('לא צוין')}</span>

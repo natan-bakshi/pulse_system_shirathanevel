@@ -1,4 +1,3 @@
-import {LeadSummary} from "@/components/lead-management/LeadManagement";
 import React from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -10,7 +9,7 @@ import { getCurrencySymbol } from "@/components/utils/currencyUtils";
 import { getEventTitle } from '@/lib/eventDisplayName';
 import {useLanguage} from '@/i18n/LanguageProvider';
 
-export default function EventCard({ event, onSelect, onStatusChange, totals, leadManagement }) {
+export default function EventCard({ event, onSelect, onStatusChange, totals }) {
   const {t}=useLanguage();
   const getStatusText = (status) => {
     switch (status) {
@@ -57,7 +56,6 @@ export default function EventCard({ event, onSelect, onStatusChange, totals, lea
           <div className="flex items-center gap-2 overflow-hidden"><MapPin className="h-4 w-4 text-gray-500 shrink-0" /><span className="truncate">{event.location || 'N/A'}</span></div>
           <div className="flex items-center gap-2 overflow-hidden"><Users className="h-4 w-4 text-gray-500 shrink-0" /><span className="truncate">{event.guest_count || 0} {t('אורחים')}</span></div>
         </div>
-        <LeadSummary event={event} management={leadManagement}/>
         <div className="text-sm text-gray-700 pt-3 border-t">
           <div className="flex justify-between items-center mb-1">
             <span>{t('עלות כוללת')}:</span>
