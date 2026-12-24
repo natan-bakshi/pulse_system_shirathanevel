@@ -1,5 +1,4 @@
-import {useLeadManagement,LeadFieldsEditor,leadFieldsOnSave} from "@/components/lead-management/LeadManagement";
-import {initialLeadFields} from "../../../base44/shared/leadManagement.js";
+import {useLeadManagement,leadFieldsOnSave} from "@/components/lead-management/LeadManagement";
 import {useQueryClient} from "@tanstack/react-query";
 import {providerPayment, recordedPayment} from '../../../base44/shared/paymentHistory.js';
 import { refreshEventStatus } from '@/lib/eventStatus';
@@ -42,9 +41,8 @@ import {useLanguage} from '@/i18n/LanguageProvider';
 export default function EventForm({ isOpen, onClose, onSave, event, initialDate }) {
   const {t: uiTranslate,dir}=useLanguage();
   const leadCache=useQueryClient();
-  const leadManagement=useLeadManagement();
-  const [leadDraft,setLeadDraft]=useState(null);
-  useEffect(()=>{setLeadDraft(null);},[event?.id]);
+  // Attribution is edited only inside the event. Warm the cache here so saving stays fast.
+  useLeadManagement();
   const [allServices, setAllServices] = useState([]);
   const [allSuppliers, setAllSuppliers] = useState([]);
   const [allPackages, setAllPackages] = useState([]);
@@ -561,7 +559,7 @@ export default function EventForm({ isOpen, onClose, onSave, event, initialDate 
 
       // Preserve the server's derived status when this form did not change the lifecycle.
       if (event && eventDataToSave.status === event.status) delete eventDataToSave.status;
-      Object.assign(eventDataToSave,await leadFieldsOnSave(leadCache,event,formData.status,leadDraft));
+      Object.assign(eventDataToSave,await leadFieldsOnSave(leadCache,event,formData.status));
       let savedEvent;
       if (event) {
         await Event.update(event.id, eventDataToSave);
@@ -778,10 +776,6 @@ for (const serviceItem of servicesForSave) {
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-6 p-3 sm:p-6">
 
-          {leadManagement.enabled&&<section className="rounded-lg border bg-gray-50 p-3 space-y-2">
-            <h3 className="text-sm font-semibold">{dir==='ltr'?'Event responsibility':'אחריות על האירוע'}</h3>
-            <LeadFieldsEditor values={{...(event||initialLeadFields(leadManagement.config,leadManagement.user?.id,leadManagement.staff.map(u=>u.id),formData.status)),...leadDraft}} staff={leadManagement.staff} disabled={isSaving||!leadManagement.staffReady} includeClosed={!!event} onChange={(key,value)=>setLeadDraft(d=>({...d,[key]:value}))}/>
-          </section>}
           {/* Organizer Type Selector - at the very top */}
           <OrganizerTypeSelector
             value={organizerType}

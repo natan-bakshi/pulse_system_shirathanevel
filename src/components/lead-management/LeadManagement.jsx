@@ -5,12 +5,13 @@ import {useLanguage} from '@/i18n/LanguageProvider';
 import {Card,CardHeader,CardTitle,CardContent} from '@/components/ui/card';
 import {Button} from '@/components/ui/button';
 import {Switch} from '@/components/ui/switch';
-import {leadManagementKey,leadFields,parseLeadConfig,initialLeadFields,closedLeadFields,isClosingTransition,staffName} from '../../../base44/shared/leadManagement.js';
+import {leadManagementKey,leadFields,leadClosedDateField,israelDate,parseLeadConfig,initialLeadFields,closedLeadFields,isClosingTransition,staffName} from '../../../base44/shared/leadManagement.js';
 
 const settingsQuery={queryKey:['leadManagementConfig'],queryFn:()=>base44.entities.AppSettings.filter({setting_key:leadManagementKey},'-created_date',2),staleTime:300000};
 const userQuery={queryKey:['currentUser'],queryFn:()=>base44.auth.me(),staleTime:300000};
 const staffQuery={queryKey:['leadManagementStaff'],queryFn:()=>base44.entities.User.filter({role:'admin'}),staleTime:300000};
 const captions=[['בעל הליד','Lead owner'],['סגר את האירוע','Closed by'],['אחראי טיפול','Current handler']];
+const editableFields=[...leadFields,leadClosedDateField];
 const control='w-full rounded-md border border-gray-300 bg-white px-2 py-2 text-sm text-gray-900';
 
 export function useLeadManagement(settings,allowed=true,forceStaff=false){
@@ -25,8 +26,8 @@ export function useLeadManagement(settings,allowed=true,forceStaff=false){
 }
 
 // On save resolve the same cached settings/staff even if the form was submitted before queries finished.
-export async function leadFieldsOnSave(cache,previous,status,draft){
- if(previous&&!draft&&!isClosingTransition(previous.status,status))return {};
+export async function leadFieldsOnSave(cache,previous,status){
+ if(previous&&!isClosingTransition(previous.status,status))return {};
  try{
   const cfg=parseLeadConfig(await cache.fetchQuery(settingsQuery));
   if(!cfg.enabled)return {};
@@ -34,14 +35,6 @@ export async function leadFieldsOnSave(cache,previous,status,draft){
   if(user?.role!=='admin')return {};
   const patch=previous?closedLeadFields(cfg,previous.status,status,user.id):
    initialLeadFields(cfg,user.id,(await cache.fetchQuery(staffQuery)).map(u=>u.id),status);
-  if(draft){
-   const ids=(await cache.fetchQuery(staffQuery)).map(u=>u.id);
-   for(const key of leadFields){
-    if(!Object.hasOwn(draft,key))continue;
-    const value=draft[key];
-    if(value===''||ids.includes(value))patch[key]=value;
-   }
-  }
   // An actual new closure is attributed to the administrator who performed it.
   if(isClosingTransition(previous?.status,status))patch.lead_closed_by_id=user.id;
   return patch;
@@ -60,22 +53,26 @@ function StaffSelect({value,onChange,staff,label,disabled,options=[],emptyLabel}
   </select>
  </label>;
 }
-export function LeadFieldsEditor({values,onChange,staff,disabled=false,includeClosed=true}){
+function LeadFieldsEditor({values,onChange,staff,disabled=false}){
  const {locale}=useLanguage();
  return <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
- {leadFields.map((key,i)=>key==='lead_closed_by_id'&&!includeClosed?null:
+ {leadFields.map((key,i)=>
   <StaffSelect key={key} value={values[key]} onChange={value=>onChange(key,value)} staff={staff}
    label={captions[i][locale==='en'?1:0]} disabled={disabled}/>)}
+  <label className="block space-y-1 min-w-0"><span className="text-sm font-medium">{locale==='en'?'Closing date':'תאריך סגירה'}</span>
+   <input type="date" dir="ltr" className={control} max={israelDate()} value={values[leadClosedDateField]||''} disabled={disabled} onChange={e=>onChange(leadClosedDateField,e.target.value)}/>
+  </label>
  </div>;
 }
-export function LeadSummary({event,management,compact=false}){
+function LeadSummary({event,management}){
  const {locale}=useLanguage();
  if(!management?.enabled)return null;
- return <div className={compact?'text-xs text-gray-600 font-normal space-y-0.5':'text-sm text-gray-700 rounded-md border bg-gray-50 p-2 space-y-1'}>
+ return <div className="text-sm text-gray-700 rounded-md border bg-gray-50 p-2 space-y-1">
   {leadFields.map((key,i)=><div key={key} className="break-words">
    <span className="font-medium">{captions[i][locale==='en'?1:0]}: </span>
    {staffName(management.staff,event[key])||(event[key]?(management.staffReady?(locale==='en'?'Inactive staff member':'משתמש שאינו זמין'):'…'):(locale==='en'?'Unassigned':'טרם שויך'))}
   </div>)}
+  {event[leadClosedDateField]&&<div><span className="font-medium">{locale==='en'?'Closing date':'תאריך סגירה'}: </span>{event[leadClosedDateField].split('-').reverse().join('/')}</div>}
  </div>;
 }
 export function LeadDetailsCard({event,allowed}){
@@ -89,11 +86,11 @@ export function LeadDetailsCard({event,allowed}){
   lock.current=true;setBusy(true);setError('');
   try{
    const fresh=await base44.entities.Event.get(event.id);
-   const patch=Object.fromEntries(leadFields.filter(k=>Object.hasOwn(draft,k)&&draft[k]!==String(fresh[k]||'')).map(k=>[k,draft[k]]));
+   const patch=Object.fromEntries(editableFields.filter(k=>Object.hasOwn(draft,k)&&draft[k]!==String(fresh[k]||'')).map(k=>[k,draft[k]]));
    if(Object.keys(patch).length){
     const config=parseLeadConfig(await cache.fetchQuery({...settingsQuery,staleTime:0}));
     if(!config.enabled)throw Error('disabled');
-    if(Object.values(patch).some(value=>value&&!management.staff.some(s=>s.id===value)))throw Error('staff');
+    if(leadFields.some(key=>patch[key]&&!management.staff.some(s=>s.id===patch[key])))throw Error('staff');
     const match={id:event.id,...Object.fromEntries(Object.keys(patch).map(k=>[k,draft.original[k]??null]))};
     const result=await base44.entities.Event.updateMany(match,{$set:patch});
     if(result?.updated!==1)throw Error('changed');
@@ -101,6 +98,7 @@ export function LeadDetailsCard({event,allowed}){
     cache.setQueriesData({queryKey:['events']},old=>Array.isArray(old)?old.map(e=>e.id===event.id?{...e,...patch}:e):old);
     cache.invalidateQueries({queryKey:['event',event.id]});
     cache.invalidateQueries({queryKey:['events']});
+    cache.invalidateQueries({queryKey:['leadClosings']});
    }
    setDraft(null);
   }catch{setError(en?'Could not save. Refresh and try again.':'לא ניתן לשמור כרגע. יש לרענן ולנסות שוב.');}
@@ -108,7 +106,7 @@ export function LeadDetailsCard({event,allowed}){
  };
  return <Card className="bg-white/95 shadow-sm">
   <CardHeader className="flex flex-row items-center justify-between gap-2"><CardTitle className="text-base">{en?'Event responsibility':'אחריות על האירוע'}</CardTitle>
-   {!draft&&<Button variant="outline" size="sm" disabled={!management.staffReady} onClick={()=>{setError('');setDraft({original:Object.fromEntries(leadFields.map(k=>[k,event[k]]))});}}>{en?'Edit':'עריכה'}</Button>}
+   {!draft&&<Button variant="outline" size="sm" disabled={!management.staffReady} onClick={()=>{setError('');setDraft({original:Object.fromEntries(editableFields.map(k=>[k,event[k]]))});}}>{en?'Edit':'עריכה'}</Button>}
   </CardHeader>
   <CardContent className="space-y-3">
    {draft?<><LeadFieldsEditor values={{...event,...draft}} staff={management.staff} disabled={busy} onChange={(key,value)=>setDraft(d=>({...d,[key]:value}))}/>

@@ -46,7 +46,7 @@ export default function QuickEventCreateDialog({ open, onOpenChange, onCreated }
         event_date: eventDate,
         family_name: familyName.trim() || eventName.trim(),
         status: 'quote',
-        ...await leadFieldsOnSave(leadCache,null,'quote',null)
+        ...await leadFieldsOnSave(leadCache,null,'quote')
       });
       onCreated?.(created);
       reset();
