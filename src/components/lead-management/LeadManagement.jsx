@@ -26,8 +26,8 @@ export function useLeadManagement(settings,allowed=true,forceStaff=false){
 }
 
 // On save resolve the same cached settings/staff even if the form was submitted before queries finished.
-export async function leadFieldsOnSave(cache,previous,status){
- if(previous&&!isClosingTransition(previous.status,status))return {};
+export async function leadFieldsOnSave(cache,previous,status,draft){
+ if(previous&&!draft&&!isClosingTransition(previous.status,status))return {};
  try{
   const cfg=parseLeadConfig(await cache.fetchQuery(settingsQuery));
   if(!cfg.enabled)return {};
@@ -35,6 +35,14 @@ export async function leadFieldsOnSave(cache,previous,status){
   if(user?.role!=='admin')return {};
   const patch=previous?closedLeadFields(cfg,previous.status,status,user.id):
    initialLeadFields(cfg,user.id,(await cache.fetchQuery(staffQuery)).map(u=>u.id),status);
+  if(draft){
+   const ids=(await cache.fetchQuery(staffQuery)).map(u=>u.id);
+   for(const key of leadFields){
+    if(!Object.hasOwn(draft,key))continue;
+    const value=draft[key];
+    if(value===''||ids.includes(value))patch[key]=value;
+   }
+  }
   // An actual new closure is attributed to the administrator who performed it.
   if(isClosingTransition(previous?.status,status))patch.lead_closed_by_id=user.id;
   return patch;
@@ -53,15 +61,15 @@ function StaffSelect({value,onChange,staff,label,disabled,options=[],emptyLabel}
   </select>
  </label>;
 }
-function LeadFieldsEditor({values,onChange,staff,disabled=false}){
+export function LeadFieldsEditor({values,onChange,staff,disabled=false,includeClosed=true}){
  const {locale}=useLanguage();
  return <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
- {leadFields.map((key,i)=>
+ {leadFields.map((key,i)=>key==='lead_closed_by_id'&&!includeClosed?null:
   <StaffSelect key={key} value={values[key]} onChange={value=>onChange(key,value)} staff={staff}
    label={captions[i][locale==='en'?1:0]} disabled={disabled}/>)}
-  <label className="block space-y-1 min-w-0"><span className="text-sm font-medium">{locale==='en'?'Closing date':'תאריך סגירה'}</span>
+  {includeClosed&&<label className="block space-y-1 min-w-0"><span className="text-sm font-medium">{locale==='en'?'Closing date':'תאריך סגירה'}</span>
    <input type="date" dir="ltr" className={control} max={israelDate()} value={values[leadClosedDateField]||''} disabled={disabled} onChange={e=>onChange(leadClosedDateField,e.target.value)}/>
-  </label>
+  </label>}
  </div>;
 }
 function LeadSummary({event,management}){

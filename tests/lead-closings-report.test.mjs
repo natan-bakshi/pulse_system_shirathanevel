@@ -10,9 +10,10 @@ import {closingRows,periodRange,summarizeClosings} from '../src/components/lead-
 const require=createRequire(import.meta.url);
 const e=(id,by,date,extra={})=>({id,status:'confirmed',event_name:`Event ${id}`,lead_closed_by_id:by,lead_closed_date:date,...extra});
 
-test('responsibility details are shown only in the event card',()=>{
- for(const file of ['components/events/EventsBoard.jsx','components/events/EventCard.jsx','components/events/EventForm.jsx','pages/AdminDashboard.jsx','pages/ClientManagement.jsx','pages/EventManagement.jsx'])
+test('responsibility details are shown only in the event card and when creating an event',()=>{
+ for(const file of ['components/events/EventsBoard.jsx','components/events/EventCard.jsx','pages/AdminDashboard.jsx','pages/ClientManagement.jsx','pages/EventManagement.jsx'])
   assert.doesNotMatch(fs.readFileSync(`src/${file}`,'utf8'),/LeadSummary|LeadFieldsEditor|LeadDetailsCard|leadDraft|LeadDraft/,file);
+ assert.match(fs.readFileSync('src/components/events/EventForm.jsx','utf8'),/!event&&leadManagement\.enabled&&<section[\s\S]*includeClosed=\{false\}/);
  assert.match(fs.readFileSync('src/components/event-details/EventDetailsTabs.jsx','utf8'),/isAdmin&&<LeadDetailsCard/);
 });
 test('closing date is admin-only in the schema',()=>{
