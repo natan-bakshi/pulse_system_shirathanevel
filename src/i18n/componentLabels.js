@@ -1682,5 +1682,12 @@ export const componentLabels=Object.freeze({
   "סיים": "Finish",
   "שגיאה בהכנת הקובץ, נסה שוב": "Could Not Prepare the File. Please Try Again.",
   "מערכת ניהול אירועים מתקדמת": "Advanced Event Management System",
-  "+972501234567 או +15165551234": "+972501234567 or +15165551234"
+  "+972501234567 או +15165551234": "+972501234567 or +15165551234",
+  "האם לבטל את האירוע?": "Cancel This Event?",
+  "הספקים הבאים יקבלו הודעת ביטול, והשיבוץ שלהם לאירוע יבוטל:": "These Suppliers Will Receive a Cancellation Message and Their Assignments Will Be Canceled:",
+  "אישר": "Confirmed",
+  "חזרה בלי לבטל": "Go Back Without Canceling",
+  "ביטול האירוע ושליחת הודעות": "Cancel Event and Send Messages",
+  "האירוע בוטל, אבל אין דרך לשלוח הודעה לספקים הבאים. יש לעדכן אותם ישירות:": "The Event Was Canceled, but These Suppliers Cannot Be Messaged. Please Contact Them Directly:",
+  "רשימת הספקים השתנתה. יש לבדוק אותה ולאשר שוב.": "The Supplier List Changed. Please Review It and Approve Again."
 });

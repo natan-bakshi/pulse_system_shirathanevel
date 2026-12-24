@@ -27,6 +27,8 @@ const AccountStatementDialog = React.lazy(() => import('../components/event-deta
 const ClearingPaymentDialog = React.lazy(() => import('../components/billing/ClearingPaymentDialog'));
 // דיאלוג הפקת מסמך לתשלום ידני - נטען רק כשנפתח בפועל.
 const PaymentDocumentDialog = React.lazy(() => import('../components/event-details/PaymentDocumentDialog'));
+import { useEventCancellation } from '@/components/events/useEventCancellation';
+import { deleteEventService } from '@/lib/deleteEventService';
 import { useQuoteShare } from '../components/event-details/useQuoteShare';
 import { useEventExport } from '../components/event-details/useEventExport';
 import { prioritizeSuppliers } from '@/lib/supplierPrioritization';
@@ -645,16 +647,17 @@ function EventDetailsBody() {
     setStatementSelfClearing(true);setClearingMode('direct');setPaymentLinkResult(null);setShowClearingDialog(true);
   },[clearingParam,eventId,isAdmin,isClient,event,paymentsLoaded,paymentsFetching,eventLoading,servicesLoading,billingEnabled,clientClearingAllowed,billingSettings.invoice4u_env,billingSettings.invoice4u_clearing_company_type,financials.balance]);
 
+  const { cancelEvent, cancellationDialog } = useEventCancellation();
   const handleStatusChange = useCallback(async (newStatus) => {
     try {
-      
-      await refreshEventStatus(eventId, { requestedStatus: newStatus });
+      if (newStatus !== 'cancelled') await refreshEventStatus(eventId, { requestedStatus: newStatus });
+      else if (!await cancelEvent(eventId)) return;
       await loadEventData();
     } catch (error) {
       console.error("Failed to update status:", error);
       alert(uiTranslate("שגיאה בעדכון סטטוס האירוע"));
     }
-  }, [eventId, loadEventData]);
+  }, [eventId, loadEventData, cancelEvent]);
 
   const handleDeleteEvent = useCallback(async () => {
     const confirmMessage = `⚠️ אזהרה חמורה! ⚠️\n\nהפעולה הזו תמחק לצמיתות את:\n• האירוע "${event.event_name}"\n• כל השירותים המשויכים (${eventServices.length} שירותים)\n• כל התשלומים (${paymentRecords.length} תשלומים)\n• כל הנתונים הקשורים לאירוע זה\n\nפעולה זו אינה הפיכה!\n\nהאם אתה בטוח לחלוטין שברצונך למחוק אירוע זה?`;
@@ -1012,7 +1015,9 @@ function EventDetailsBody() {
     if (!window.confirm(uiTranslate("האם להסיר ספק זה מהשירות?"))) return;
     
     try {
-      const eventService = eventServices.find(es => es.id === eventServiceId);
+      // Read the saved row: removing suppliers in quick succession from a stale
+      // copy would put the previous one back.
+      const eventService = await base44.entities.EventService.get(eventServiceId);
       if (!eventService) return;
 
       let supplierIds = [];
@@ -1044,7 +1049,7 @@ function EventDetailsBody() {
       console.error("Failed to remove supplier:", error);
       alert(uiTranslate("שגיאה בהסרת הספק"));
     }
-  }, [eventServices, loadEventData]);
+  }, [eventId, loadEventData]);
 
   const handleUpdateSupplierNote = useCallback(async (eventServiceId, supplierId, note) => {
     try {
@@ -1514,7 +1519,7 @@ function EventDetailsBody() {
       );
       
       for (const service of servicesToDelete) {
-        await base44.entities.EventService.delete(service.id);
+        await deleteEventService(service);
       }
       
       await refreshEventStatus(eventId);
@@ -1659,14 +1664,14 @@ function EventDetailsBody() {
     if (!window.confirm(uiTranslate("האם למחוק שירות זה?"))) return;
     
     try {
-      await base44.entities.EventService.delete(serviceId);
+      await deleteEventService(eventServices.find(es => es.id === serviceId) || { id: serviceId });
       await refreshEventStatus(eventId);
       await loadEventData();
     } catch (error) {
       console.error("Failed to delete service:", error);
       alert(uiTranslate("שגיאה במחיקת השירות"));
     }
-  }, [eventId, loadEventData]);
+  }, [eventId, eventServices, loadEventData]);
 
   const handleToggleServiceExternal = useCallback(async (serviceId, makeExternal) => {
     try {
@@ -1721,7 +1726,7 @@ function EventDetailsBody() {
     
     try {
       for (const serviceId of selectedServicesForAction) {
-        await base44.entities.EventService.delete(serviceId);
+        await deleteEventService(eventServices.find(es => es.id === serviceId) || { id: serviceId });
       }
       setSelectedServicesForAction([]);
       await refreshEventStatus(eventId);
@@ -1730,7 +1735,7 @@ function EventDetailsBody() {
       console.error("Failed to delete services:", error);
       alert(uiTranslate("שגיאה במחיקת השירותים"));
     }
-  }, [eventId, selectedServicesForAction, loadEventData]);
+  }, [eventId, eventServices, selectedServicesForAction, loadEventData]);
 
   const handleAddStandaloneServices = useCallback(async () => {
     if (selectedServicesToAdd.length === 0) {
@@ -2364,6 +2369,7 @@ function EventDetailsBody() {
         </React.Suspense>
       )}
       <ReceiptDialog open={showReceiptDialog} onOpenChange={setShowReceiptDialog} receiptUrl={currentReceiptUrl} paymentId={currentReceiptPaymentId} isAdmin={isAdmin} onDeleteReceipt={handleDeleteReceipt} />
+      {cancellationDialog}
       <EventChangeDecisionDialogs
         isAdmin={isAdmin}
         event={event}

@@ -1,3 +1,4 @@
+import * as supplierCancellation from '../base44/shared/supplierCancellation.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -90,6 +91,7 @@ function compileEndpoint(file,fixtures){
       if(path.endsWith('eventChangeReconfirmation.ts'))return {
         planEventChangeReconfirmation,closeSupersededAssignmentIntents
       };
+      if(path.endsWith('supplierCancellation.ts'))return supplierCancellation;
       if(path.endsWith('supplierEventChange.ts'))return {
         detectSupplierEventChanges,supplierEventChangeSnapshot,
         parseSupplierEventChange,supplierEventAffectedService,

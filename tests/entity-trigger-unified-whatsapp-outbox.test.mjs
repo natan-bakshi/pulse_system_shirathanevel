@@ -1,3 +1,4 @@
+import * as supplierCancellation from '../base44/shared/supplierCancellation.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -79,6 +80,7 @@ function loadTrigger({now='2026-10-19T20:30:00Z',reply,statusCode='',sendError=n
      if(path.endsWith('eventContacts.ts'))return {formatEventContacts:()=>''};
      if(path.endsWith('notificationCore.ts'))return {createNotificationCore:()=>({})};
      if(path.endsWith('eventChangeReconfirmation.ts'))return {isEventChangeStatusReset};
+     if(path.endsWith('supplierCancellation.ts'))return supplierCancellation;
      if(path.endsWith('supplierEventChange.ts'))return {detectSupplierEventChanges:()=>[],supplierEventChangeSnapshot:()=>({version:1,fields:[],before:{},after:{}})};
      if(path.endsWith('whatsappOutbox.ts'))return {readWhatsAppQueueControl:async()=>({enabled:true,interactive_assignment_production_enabled:false})};
      if(path.endsWith('whatsappProviderConfig.ts'))return {resolveWhatsAppProvider:async()=> 'green'};

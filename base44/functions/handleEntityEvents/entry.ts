@@ -14,6 +14,7 @@ import { entityTriggerWhatsAppContext } from '../../shared/entityTriggerWhatsApp
 import { isWhatsAppEnqueueConfirmed } from '../../shared/whatsappReceipt.ts';
 import { shouldScheduleAssignmentReplyReminder, pendingApprovalReminderSupplierIds } from '../../shared/assignmentReminderTiming.ts';
 import { isEventChangeStatusReset } from '../../shared/eventChangeReconfirmation.ts';
+import { cancelledAssignments, parseAssignedIds, parseAssignmentMap, isUpcomingEvent, hasCancellationNotice, findCancellationJobs } from '../../shared/supplierCancellation.ts';
 import { supplierEventChangeSnapshot, detectSupplierEventChanges } from '../../shared/supplierEventChange.ts';
 
 /**
@@ -52,7 +53,10 @@ Deno.serve(async (req) => {
             // console.error('[HandleEntityEvents] Invalid payload structure');
             return Response.json({ skipped: true, reason: 'Invalid payload' });
         }
-        if ((event.entity_name || event.entityname) === 'EventService' && data.is_external) {
+        // Turning an assigned service into an external one cancels its suppliers.
+        const becameExternal = Boolean(data.is_external && oldData && !oldData.is_external &&
+            parseAssignedIds(oldData.supplier_ids).length);
+        if ((event.entity_name || event.entityname) === 'EventService' && data.is_external && !becameExternal) {
             return Response.json({ skipped: true, reason: 'External services do not trigger assignments or notifications' });
         }
 
@@ -102,7 +106,6 @@ Deno.serve(async (req) => {
             // Check if supplier removed
             const removed = oldIdsStr.filter(id => !newIdsStr.includes(id));
             if (removed.length > 0) {
-                triggerTypesToFetch.push('supplier_assignment_delete');
                 event.removed_supplier_ids = removed;
                 console.log(`[HandleEntityEvents] Detected supplier assignment deletion. Removed: ${removed.join(', ')}`);
             }
@@ -136,6 +139,14 @@ Deno.serve(async (req) => {
                     }
                 }
             }
+
+            event.cancelled_suppliers = cancelledAssignments({
+                removedIds: removed,
+                changes: event.changed_status_supplier_ids.filter(change => newIdsStr.includes(change.id)),
+                previousStatuses: parseAssignmentMap(oldData?.supplier_statuses || oldData?.supplierstatuses),
+                declinedBySupplier: id => wasDeclinedBySupplier(data, oldData, id)
+            });
+            if (event.cancelled_suppliers.length > 0) triggerTypesToFetch.push('supplier_assignment_delete');
         }
         
         // Special logic for Event Critical Updates
@@ -279,7 +290,7 @@ Deno.serve(async (req) => {
         // Fetch all matching templates
         let templates = [];
         
-        for (const type of triggerTypesToFetch) {
+        for (const type of new Set(triggerTypesToFetch)) {
             const res = await base44.asServiceRole.entities.NotificationTemplate.filter({ 
                 is_active: true, 
                 trigger_type: type, 
@@ -317,28 +328,30 @@ Deno.serve(async (req) => {
                             notificationsSent++;
                         }
                     }
-                    // Case 2 - Supplier Removal
-                    // התראה לספק על ביטול שיבוץ - רק אם הסטטוס הקודם שלו היה מאושר (approved/confirmed).
-                    // אם הוא היה pending/rejected - אין צורך להתריע (הוא לא אישר אז לא חשוב לו).
-                    else if (template.trigger_type === 'supplier_assignment_delete' && event.removed_supplier_ids?.length > 0) {
-                        // טוענים את הסטטוסים הקודמים מ-oldData
-                        let oldSupplierStatuses = {};
-                        try {
-                            const raw = oldData?.supplier_statuses || oldData?.supplierstatuses;
-                            oldSupplierStatuses = raw ? (typeof raw === 'string' ? JSON.parse(raw) : raw) : {};
-                            if (!oldSupplierStatuses || typeof oldSupplierStatuses !== 'object') oldSupplierStatuses = {};
-                        } catch (e) { oldSupplierStatuses = {}; }
-
-                        for (const supId of event.removed_supplier_ids) {
-                            const previousStatus = oldSupplierStatuses[supId];
-                            // שולחים רק אם הסטטוס הקודם היה approved או confirmed
-                            if (previousStatus !== 'approved' && previousStatus !== 'confirmed') {
-                                console.log(`[HandleEntityEvents] Skipping cancellation notification for supplier ${supId} - previous status was '${previousStatus}' (not approved/confirmed)`);
-                                continue;
+                    // Case 2 - Supplier cancellation (removed, or a confirmed assignment rejected by an admin).
+                    // One supplier's failure must never prevent the notices to the others.
+                    else if (template.trigger_type === 'supplier_assignment_delete' && event.cancelled_suppliers?.length > 0) {
+                        const eventRecord = await base44.asServiceRole.entities.Event.get(enrichedData.event_id).catch(() => null);
+                        if (eventRecord) notificationCache.pendingReminderEvent = Promise.resolve(eventRecord);
+                        for (const cancelled of event.cancelled_suppliers) {
+                            // Tidying up a past event is not news to a supplier who never confirmed.
+                            if (!cancelled.approved && !isUpcomingEvent(eventRecord)) continue;
+                            try {
+                                // Event-level cancellations queue their own notice before clearing the assignment.
+                                const jobs = await findCancellationJobs(base44.asServiceRole.entities, enrichedData.event_id, cancelled.id).catch(() => []);
+                                if (hasCancellationNotice(jobs, { id: enrichedData.id, updated_date: oldData?.updated_date })) continue;
+                                const supplier = await base44.asServiceRole.entities.Supplier.get(cancelled.id);
+                                notificationCache['supplier:' + cancelled.id] = Promise.resolve(supplier);
+                                if ((template.allowed_channels || []).includes('whatsapp') && supplier?.whatsapp_enabled !== false &&
+                                    !getSupplierWhatsAppTarget(supplier).chatId) throw new Error('Supplier has no valid WhatsApp destination');
+                                const specificEvent = { ...event, specific_recipient_id: cancelled.id };
+                                await sendNotification(base44, template, enrichedData, specificEvent, entityName, notificationCache);
+                                notificationsSent++;
+                            } catch (error) {
+                                console.error(`[HandleEntityEvents] Cancellation notice not queued for supplier ${cancelled.id}`, error);
+                                notificationErrors.push(String(template.type || 'unknown'));
+                                await alertCancellationNotQueued(base44, enrichedData, cancelled.id);
                             }
-                            const specificEvent = { ...event, specific_recipient_id: supId };
-                            await sendNotification(base44, template, enrichedData, specificEvent, entityName, notificationCache);
-                            notificationsSent++;
                         }
                     }
                     // Case 3 - Status Change
@@ -425,6 +438,26 @@ Deno.serve(async (req) => {
     }
 });
 
+
+// The manager must know when a cancelled supplier was not told.
+async function alertCancellationNotQueued(base44, eventService, supplierId) {
+    try {
+        const db = base44.asServiceRole.entities;
+        const open = await db.InAppNotification.filter({ related_event_service_id: eventService.id,
+            related_supplier_id: supplierId, template_type: 'WHATSAPP_QUEUE_ERROR', is_resolved: false }, '-created_date', 1);
+        if (open.length) return;
+        const owners = await db.User.filter({ email: 'natib8000@gmail.com' }, '-created_date', 1);
+        if (!owners[0]?.id) return;
+        await db.InAppNotification.create({
+            user_id: owners[0].id, user_email: owners[0].email,
+            title: 'הודעת ביטול לא נשלחה לספק',
+            message: 'השיבוץ בוטל, אבל הודעת הביטול לספק לא נכנסה לתור. יש לעדכן את הספק ישירות ולבדוק את מספר ה־WhatsApp שלו.',
+            related_event_id: eventService.event_id || '', related_event_service_id: eventService.id,
+            related_supplier_id: supplierId, template_type: 'WHATSAPP_QUEUE_ERROR',
+            is_read: false, is_resolved: false, whatsapp_sent: false
+        });
+    } catch { console.error('[HandleEntityEvents] Could not record the missing cancellation notice'); }
+}
 
 async function scheduleSupplierPendingReminder(base44, eventServiceData, supplierId, batchCache=null) {
     if (!eventServiceData?.id || !eventServiceData?.event_id || !supplierId) return false;
