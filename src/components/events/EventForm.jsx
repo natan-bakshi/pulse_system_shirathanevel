@@ -778,9 +778,9 @@ for (const serviceItem of servicesForSave) {
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-6 p-3 sm:p-6">
 
-          {leadManagement.enabled&&<section className="rounded-lg border bg-gray-50 p-3 space-y-2">
+          {!event&&leadManagement.enabled&&<section className="rounded-lg border bg-gray-50 p-3 space-y-2">
             <h3 className="text-sm font-semibold">{dir==='ltr'?'Event responsibility':'אחריות על האירוע'}</h3>
-            <LeadFieldsEditor values={{...(event||initialLeadFields(leadManagement.config,leadManagement.user?.id,leadManagement.staff.map(u=>u.id),formData.status)),...leadDraft}} staff={leadManagement.staff} disabled={isSaving||!leadManagement.staffReady} includeClosed={!!event} onChange={(key,value)=>setLeadDraft(d=>({...d,[key]:value}))}/>
+            <LeadFieldsEditor values={{...initialLeadFields(leadManagement.config,leadManagement.user?.id,leadManagement.staff.map(u=>u.id),formData.status),...leadDraft}} staff={leadManagement.staff} disabled={isSaving||!leadManagement.staffReady} includeClosed={false} onChange={(key,value)=>setLeadDraft(d=>({...d,[key]:value}))}/>
           </section>}
           {/* Organizer Type Selector - at the very top */}
           <OrganizerTypeSelector
