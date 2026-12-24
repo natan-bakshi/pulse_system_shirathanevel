@@ -196,22 +196,19 @@ test('legacy message with no preview keeps the existing sendMessage transport un
  assert.deepEqual(requests[0].body,{chatId:job.chat_id,message:job.message_text});
 });
 
-test('agreement OTP copy uses six digits including leading zeros, fallback only on definite refusal',async()=>{
+test('agreement OTP is one plain text message, never a button and never resent',async()=>{
  const job={source_type:'agreement',source_id:'agreement1',idempotency_key:'agreement1:otp:23',
   message_type:'text',message_text:'קוד האימות 001234. בתוקף 10 דקות',chat_id:'972501234567@c.us'};
  for(const status of [200,400,403,502]){
   const calls=[];
   globalThis.fetch=async(url,options)=>{
    calls.push({url,payload:JSON.parse(options.body)});
-   return {ok:calls.length>1||status===200,status,json:async()=>({idMessage:'offline'})};
+   return {ok:status===200,status,json:async()=>({idMessage:'offline'})};
   };
-  if(status===502)await assert.rejects(sendWhatsAppTransport(job,'green',{}));
-  else await sendWhatsAppTransport(job,'green',{});
-  assert.equal(calls.length,[400,403].includes(status)?2:1);
-  assert.match(calls[0].url,/sendInteractiveButtons/);
-  assert.equal(calls[0].payload.buttons[0].copyCode,'001234');
-  assert.equal(calls[0].payload.buttons[0].type,'copy');
-  assert.equal(calls[0].payload.body,job.message_text);
-  if(calls.length===2)assert.match(calls[1].url,/sendMessage/);
+  if(status===200)await sendWhatsAppTransport(job,'green',{});
+  else await assert.rejects(sendWhatsAppTransport(job,'green',{}));
+  assert.equal(calls.length,1);
+  assert.match(calls[0].url,/\/sendMessage\//);
+  assert.deepEqual(calls[0].payload,{chatId:job.chat_id,message:job.message_text});
  }
 });
