@@ -8,13 +8,17 @@ Live system of the business. Repository natan-bakshi/pulse_system_shirathanevel,
 - Base44 credits: base44-integration-credit-budget.md
 Follow the procedure section of the plan you work under, and update status only there.
 
-## Shared work by several agents (Codex, Claude Code, others)
+## Project documents are the source of truth
 
-The owner (Natan) runs more than one agent on this repository. They must build on, review and improve each other's work.
+Every change, by any agent, is recorded in the EXISTING plan or queue document it belongs to: what was done, what comes next, and what is stuck and why. Update it in the same session. `docs/agent-log.md` is only a short index pointing there.
+
+## Shared work by agents (Claude, Codex, others)
+
+Any one agent can do all the work alone; no task waits for another agent or for its review. When another agent is available, agents build on, review and improve each other's work.
 
 - Start: update from the remote, confirm a clean tree, read the latest entries in `docs/agent-log.md` and the relevant plan.
 - One agent writes to a branch at a time. If someone else's unfinished or uncommitted work is present, do not overwrite it; report it.
-- Review first: if the latest log entry says `review: pending` and another agent wrote it, review that change (code, security, tests, UX) before new work. Record findings with evidence, then mark it `reviewed`.
+- Review first, without blocking: if the latest log entry says `review: pending` and another agent wrote it, review that change (code, security, tests, UX) before new work. Record findings with evidence, then mark it `reviewed`.
 - Fix clear defects in that unit with a test. A design disagreement goes to the owner with both views; do not silently revert the other agent.
 - End of each unit: append to `docs/agent-log.md`: date, agent, task ID, commit, files, checks run and results, open items, next step, `review: pending`.
 - Decisions live in the repository documents, not in chat.
@@ -31,3 +35,5 @@ The owner (Natan) runs more than one agent on this repository. They must build o
 - Owner approval is required for real messages, money, permissions, live data changes, deletion and publishing. Never blindly retry an unknown delivery.
 - UI: Hebrew RTL, mobile and accessibility, calm and fast, one primary action, fixed status colors, no emojis, loading/empty/error states, plain action wording.
 - Report separately: code written, fixture-tested, verified live, published.
+
+Small local fixes the owner asks for are allowed outside the large plan; list them in docs/pulse-shirat-hanevel-bugfix-queue.md with status and evidence.
