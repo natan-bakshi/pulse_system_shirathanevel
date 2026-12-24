@@ -196,22 +196,45 @@ test('legacy message with no preview keeps the existing sendMessage transport un
  assert.deepEqual(requests[0].body,{chatId:job.chat_id,message:job.message_text});
 });
 
-test('agreement OTP copy uses six digits including leading zeros, fallback only on definite refusal',async()=>{
+test('verification code carries a one-tap entry URL button and keeps the code as visible backup',async()=>{
+ const {agreementEntryToken}=await import('../base44/shared/agreementLink.ts');
+ const {digest}=await import('../base44/shared/agreementRules.ts');
+ const secret='s'.repeat(40),previous=greenTestEnv.WHATSAPP_INTERACTIVE_SIGNING_SECRET;
  const job={source_type:'agreement',source_id:'agreement1',idempotency_key:'agreement1:otp:23',
   message_type:'text',message_text:'קוד האימות 001234. בתוקף 10 דקות',chat_id:'972501234567@c.us'};
- for(const status of [200,400,403,502]){
+ const send=async(value,status=200)=>{
   const calls=[];
   globalThis.fetch=async(url,options)=>{
    calls.push({url,payload:JSON.parse(options.body)});
    return {ok:calls.length>1||status===200,status,json:async()=>({idMessage:'offline'})};
   };
-  if(status===502)await assert.rejects(sendWhatsAppTransport(job,'green',{}));
-  else await sendWhatsAppTransport(job,'green',{});
-  assert.equal(calls.length,[400,403].includes(status)?2:1);
-  assert.match(calls[0].url,/sendInteractiveButtons/);
-  assert.equal(calls[0].payload.buttons[0].copyCode,'001234');
-  assert.equal(calls[0].payload.buttons[0].type,'copy');
-  assert.equal(calls[0].payload.body,job.message_text);
-  if(calls.length===2)assert.match(calls[1].url,/sendMessage/);
+  let error;try{await sendWhatsAppTransport(value,'green',{});}catch(e){error=e;}
+  return {calls,error};
+ };
+ try{
+  greenTestEnv.WHATSAPP_INTERACTIVE_SIGNING_SECRET=secret;
+  const entry=await agreementEntryToken(secret,'agreement1',23,await digest('agreement1:001234'));
+  assert.match(entry,/^[a-f0-9]{64}$/);
+  for(const status of [200,400,403,502]){
+   const {calls,error}=await send(job,status);
+   assert.equal(!!error,status===502);
+   assert.equal(calls.length,[400,403].includes(status)?2:1);
+   assert.match(calls[0].url,/sendInteractiveButtons/);
+   assert.equal(calls[0].payload.body,job.message_text);
+   assert.deepEqual(calls[0].payload.buttons,[{type:'url',buttonId:'agreement_entry',buttonText:'כניסה לפרטי האירוע',
+    url:'https://pulse-system.base44.app/EventClosing?id=agreement1#entry='+entry}]);
+   if(calls.length===2)assert.match(calls[1].url,/sendMessage/);
+  }
+  const english=(await send({...job,message_text:'Your code is 001234.'})).calls[0].payload.buttons[0];
+  assert.equal(english.buttonText,'Open event details');
+  assert.match(english.url,/\?id=agreement1&lang=en#entry=[a-f0-9]{64}$/);
+  for(const other of [{idempotency_key:'agreement1:invitation:23'},{message_text:'001234 או 567890'}])
+   assert.match((await send({...job,...other})).calls[0].url,/\/sendMessage\//);
+  greenTestEnv.WHATSAPP_INTERACTIVE_SIGNING_SECRET='';
+  const plain=(await send(job)).calls;
+  assert.equal(plain.length,1);assert.deepEqual(plain[0].payload,{chatId:job.chat_id,message:job.message_text});
+ }finally{
+  if(previous===undefined)delete greenTestEnv.WHATSAPP_INTERACTIVE_SIGNING_SECRET;
+  else greenTestEnv.WHATSAPP_INTERACTIVE_SIGNING_SECRET=previous;
  }
 });

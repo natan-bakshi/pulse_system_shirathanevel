@@ -1,4 +1,4 @@
-import {replacementMessage,renewalMessage} from '../../base44/shared/agreementLink.ts';
+import {replacementMessage,renewalMessage,entryMessage} from '../../base44/shared/agreementLink.ts';
 import LinkedText from "@/components/billing/LinkedText";
 import ClosingIntroduction from "@/components/billing/ClosingIntroduction";
 import {securityExplanation,outstandingClosingSteps} from "@/components/billing/closingGuidance";
@@ -30,9 +30,9 @@ export default function EventClosing(){
  const auth=useRef(null);
  if(!auth.current){
   const key="agreement:"+id;let saved={};try{saved=JSON.parse(sessionStorage.getItem(key)||"{}");}catch{}
-  const token=new URLSearchParams(location.hash.slice(1)).get("token");
-  auth.current=token?{token,session:crypto.randomUUID()+crypto.randomUUID()}:saved;
-  if(token){sessionStorage.setItem(key,JSON.stringify(auth.current));history.replaceState(null,"",location.pathname+location.search);}
+  const link=new URLSearchParams(location.hash.slice(1)),token=link.get("token"),entry=link.get("entry");
+  auth.current=token||entry?{...(token?{token}:{entry}),session:crypto.randomUUID()+crypto.randomUUID()}:saved;
+  if(token||entry){sessionStorage.setItem(key,JSON.stringify(auth.current));history.replaceState(null,"",location.pathname+location.search);}
  }
  const [agreement,setAgreement]=useState(null),[opened,setOpened]=useState(null),[sent,setSent]=useState(false),[code,setCode]=useState("");
  const [language,setLanguage]=useState(()=>new URLSearchParams(window.location.search).get('lang')==='en'||uiLocale==='en'?'en':'he');
@@ -58,6 +58,7 @@ export default function EventClosing(){
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[info,setInfo]=useState("");
  const [name,setName]=useState(""),[role,setRole]=useState(""),[strokes,setStrokes]=useState([]),[accepted,setAccepted]=useState({});
  const [invalidLink,setInvalidLink]=useState('');
+ const entering=!agreement&&!!auth.current.entry;
  const call=useCallback(async(action,body={})=>{
   try{return await agreementAction(action,{agreementId:id,...auth.current,...body});}
   catch(e){
@@ -69,7 +70,8 @@ export default function EventClosing(){
      try{sessionStorage.setItem('agreement:'+id,JSON.stringify(auth.current));}catch{}
      setInfo(message);
     }else{
-     setOpened(null);setInvalidLink(message);
+     // A one-tap tab holds no reusable link: once its session ends, start from the latest link.
+     setOpened(null);setInvalidLink(!auth.current.token&&message==='הקישור אינו זמין או בוטל'?entryMessage:message);
     }
    }
    throw e;
@@ -77,12 +79,28 @@ export default function EventClosing(){
  },[id]);
  const run=async fn=>{setBusy(true);setError('');setInfo('');try{return await fn();}catch(e){setError(localizeClosingError(agreementError(e),language));return false;}finally{setBusy(false);}};
  const refresh=useCallback(async()=>{
+  if(auth.current.entry){
+   const attempt=action=>agreementAction(action,{agreementId:id,...auth.current});
+   const a=await attempt("verify_entry").catch(async e=>{
+    if(e.response?.status!==403)throw e;
+    // The entry may have succeeded while its reply was lost; this tab's session proves it.
+    return attempt("view").catch(error=>{if(error.response?.status!==403)throw error;return null;});
+   });
+   if(!a){setInvalidLink(entryMessage);return;}
+   const params=new URLSearchParams(location.search);
+   if(a.signed_at&&a.require_token){params.set("step","card");history.replaceState(null,"",location.pathname+"?"+params);}
+   auth.current={session:auth.current.session,verified:true};
+   try{sessionStorage.setItem("agreement:"+id,JSON.stringify(auth.current));}catch{}
+   setAgreement(a);if(!userSelectedLanguage.current)setLanguage(a.signature?.language||a.snapshot?.form_language||"he");
+   setName(a.snapshot.recipient_name||'');
+   return;
+  }
   if(auth.current.verified){try{const a=await call("view");setAgreement(a);if(!userSelectedLanguage.current)setLanguage(a.signature?.language||a.snapshot?.form_language||"he");return;}catch(e){if(e.response?.status!==403)throw e;auth.current.verified=false;}}
   const opening=await call('open');
   setOpened(opening);
   if(!userSelectedLanguage.current)
    setLanguage(opening.form_language==='en'?'en':'he');
- },[call]);
+ },[call,id]);
  useEffect(()=>{let active=true;base44.auth.me().then(u=>{if(active)setIsAdmin(u?.role==="admin");}).catch(()=>{});return()=>{active=false;};},[]);
  useEffect(()=>{const previous=document.title;const meta=document.createElement('meta');meta.name='referrer';meta.content='no-referrer';document.head.appendChild(meta);run(refresh);return()=>{document.title=previous;meta.remove();};},[refresh]);
  useEffect(()=>{document.title=language==='en'?'Event details and signature — Shirat HaNevel':'פרטי האירוע וחתימה — שירת הנבל';},[language]);
@@ -103,7 +121,8 @@ export default function EventClosing(){
   <header className="text-center border-b border-amber-100 pb-6"><p className="text-red-900 font-semibold tracking-wide">{t.brand}</p><h1 className="text-2xl sm:text-3xl font-bold text-red-950 mt-3">{t.title}</h1><p className="text-stone-500 mt-3 text-sm">{t.subtitle}</p></header>
   {opened&&!agreement&&<div className="flex justify-end"><label className="text-sm font-medium">{language==='en'?'Form language':'שפת הטופס'}<select aria-label={language==='en'?'Form language':'שפת הטופס'} className="ms-2 rounded border p-2" value={language} onChange={event=>{userSelectedLanguage.current=true;setLanguage(event.target.value);}}><option value="he">{uiTranslate('עברית')}</option>{opened.available_languages?.includes('en')&&<option value="en">English</option>}</select></label></div>}
   <nav aria-label={language==='en'?'Steps to complete the event form':'שלבי סגירת האירוע'} className="grid grid-cols-3 gap-2 text-xs sm:text-sm">{t.steps.map((label,i)=><div key={label} className={"text-center rounded-lg py-3 "+((!agreement?0:agreement.signed_at?2:1)===i?"bg-red-900 text-white":"bg-stone-100 text-stone-600")}>{i+1}. {label}</div>)}</nav>
-  {!agreement&&<section className="space-y-4"><p>{t.verifyIntro} {opened?.phone||""}.</p>
+  {entering&&<section className="space-y-4 text-center">{busy||!error?<p role="status">{language==="en"?"Opening your event details…":"פותחים את פרטי האירוע שלכם…"}</p>:<Button variant="outline" onClick={()=>run(refresh)}>{t.retry}</Button>}</section>}
+  {!agreement&&!entering&&<section className="space-y-4"><p>{t.verifyIntro} {opened?.phone||""}.</p>
    <Button disabled={busy||!opened} onClick={()=>run(async()=>{await call('otp',{language});setSent(true);setInfo(language==="en"?"A code was sent via WhatsApp and expires in 10 minutes.":"קוד נשלח לוואטסאפ שלך, ותוקפו 10 דקות.");})}>{sent?t.resendCode:t.sendCode}</Button>
    {sent&&<form className="space-y-3" onSubmit={e=>{e.preventDefault();run(async()=>{const a=await call("verify",{code});auth.current.verified=true;sessionStorage.setItem("agreement:"+id,JSON.stringify(auth.current));setAgreement(a);if(!userSelectedLanguage.current)setLanguage(a.signature?.language||a.snapshot?.form_language||'he');setName(a.snapshot.recipient_name||'');if(new URLSearchParams(location.search).get('step')==='card')await refresh();});}}>
     <label className="block">{t.code}<input className={field} autoComplete="one-time-code" inputMode="numeric" maxLength={6} value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,""))} /></label>

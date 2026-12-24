@@ -1,4 +1,4 @@
-import {checkAgreementAccess,otpWindow,quotaMessage} from "../../shared/agreementLink.ts";
+import {checkAgreementAccess,checkAgreementEntry,otpWindow,quotaMessage} from "../../shared/agreementLink.ts";
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.50";
 import { convert } from "npm:html-to-text@9.0.5";
 import { agreementQuote } from "../../shared/agreementQuote.ts";
@@ -42,6 +42,11 @@ function publicAgreement(a){return {
 async function requirePublic(client,body,session=false){
  const a=await client.entities.EventAgreement.get(cleanText(body.agreementId,80)).catch(()=>null);
  const denied=await checkAgreementAccess(a,body,session,digest);
+ if(denied)throw new AgreementError(denied,403);
+ return a;
+}
+async function requireEntry(a,body){
+ const denied=await checkAgreementEntry(a,body.entry,secrets.get("WHATSAPP_INTERACTIVE_SIGNING_SECRET")||"");
  if(denied)throw new AgreementError(denied,403);
  return a;
 }
@@ -208,8 +213,10 @@ export default Deno.serve(async req=>{
   const raw=await req.text();if(raw.length>400000)throw new AgreementError("בקשה גדולה מדי",413);
   const body=JSON.parse(raw),action=body.action;
   const base44=createClientFromRequest(req),client=base44.asServiceRole;
-  if(["open","otp","verify","admin_verify","view","sign","token","deposit","choose_deposit_method","document"].includes(action)){
-   let a=await requirePublic(client,body,!["open","otp","verify","admin_verify"].includes(action));
+  if(["open","otp","verify","verify_entry","admin_verify","view","sign","token","deposit","choose_deposit_method","document"].includes(action)){
+   let a=action==="verify_entry"
+    ?await requireEntry(await client.entities.EventAgreement.get(cleanText(body.agreementId,80)).catch(()=>null),body)
+    :await requirePublic(client,body,!["open","otp","verify","admin_verify"].includes(action));
    return await lockAgreement(client,a,action,async current=>{
     a=current;
     if(!a.active)throw new AgreementError("הקישור אינו זמין או בוטל",403);
@@ -251,6 +258,13 @@ export default Deno.serve(async req=>{
      if(typeof body.password!=="string"||body.password.length>200||await digest(body.password)!==await digest(expected))throw new AgreementError("סיסמת מנהל שגויה",403);
      a=await client.entities.EventAgreement.update(a.id,{otp_hash:"",session_hash:await digest(body.session),session_expires_at:new Date(Date.now()+2*86400000).toISOString(),verified_at:new Date().toISOString()});
      await audit(client,a,"admin_verified",admin.id);return Response.json(publicAgreement(a));
+    }
+    if(action==="verify_entry"){
+     // Recheck under the lock: only one request can consume the code.
+     await requireEntry(a,body);
+     if(!/^[a-zA-Z0-9-]{40,100}$/.test(body.session||""))throw new AgreementError("מזהה הפעלה לא תקין");
+     a=await client.entities.EventAgreement.update(a.id,{otp_hash:"",session_hash:await digest(body.session),session_expires_at:new Date(Date.now()+2*86400000).toISOString(),verified_at:new Date().toISOString()});
+     await audit(client,a,"verified","customer",{method:"whatsapp_entry"});return Response.json(publicAgreement(a));
     }
     if(action==="verify"){
      if((a.otp_attempts||0)>=5)throw new AgreementError("מכסת ניסיונות האימות מוצתה",429);

@@ -18,3 +18,26 @@ export function otpWindow(a:any,now=Date.now()){
  return {otp_window_started_at:new Date(reset||!Number.isFinite(start)?now:start).toISOString(),
   otp_sends:reset?0:a.otp_sends||0,otp_attempts:reset?0:a.otp_attempts||0};
 }
+
+// One-tap entry from the WhatsApp verification message. The token is an HMAC
+// over the CURRENT code hash, so nothing extra is stored: a new code, any
+// successful verification or the 10-minute expiry invalidates it.
+export const entryMessage='הכניסה הזו כבר נוצלה או שפג תוקפה. אפשר לחזור לעמוד שכבר נפתח, או להיכנס דרך הקישור האחרון שקיבלתם ולבקש קוד חדש.';
+const ENTRY_TOKEN=/^[a-f0-9]{64}$/;
+export async function agreementEntryToken(secret:string,id:string,revision:any,codeHash:string){
+ if(String(secret||'').length<32||!id||!/^[1-9][0-9]*$/.test(String(revision??''))||!ENTRY_TOKEN.test(codeHash||''))return '';
+ const bytes=(v:string)=>new TextEncoder().encode(v);
+ const key=await crypto.subtle.importKey('raw',bytes(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+ const mac=await crypto.subtle.sign('HMAC',key,bytes(JSON.stringify(['agreement-entry-v1',id,String(revision),codeHash])));
+ return Array.from(new Uint8Array(mac),v=>v.toString(16).padStart(2,'0')).join('');
+}
+// Every refusal is the same message, so the endpoint reveals nothing about an ID.
+export async function checkAgreementEntry(a:any,token:any,secret:string,now=Date.now()){
+ if(!a?.active||a.state==='cancelled'||typeof token!=='string'||!ENTRY_TOKEN.test(token)||
+  !(Date.parse(a.otp_expires_at)>now)||(a.otp_attempts||0)>=5)return entryMessage;
+ const expected=await agreementEntryToken(secret,a.id,a.otp_issued_revision,a.otp_hash);
+ if(!expected)return entryMessage;
+ let difference=0;
+ for(let i=0;i<expected.length;i++)difference|=expected.charCodeAt(i)^token.charCodeAt(i);
+ return difference?entryMessage:null;
+}

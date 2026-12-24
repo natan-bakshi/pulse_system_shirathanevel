@@ -1,7 +1,9 @@
 import { assertHolyDaySendAllowed, resolveHolyDayDelay } from './quietHours.ts';
 // Common WhatsApp entry point. All business callers enqueue; only the outbox worker
 // may invoke sendWhatsAppTransport. No message-type-specific delay/retry here.
-import { sanitizeText, LIMITS } from './notificationValidation.ts';
+import { sanitizeText, LIMITS, PULSE_ORIGIN } from './notificationValidation.ts';
+import {agreementEntryToken} from './agreementLink.ts';
+import {digest} from './agreementRules.ts';
 import { sendWasenderTextToChat, sendWasenderDocumentToChat } from './wasenderSend.ts';
 import { enqueueWhatsApp, readWhatsAppQueueControl } from './whatsappOutbox.ts';
 import { resolveWhatsAppProvider } from './whatsappProviderConfig.ts';
@@ -322,15 +324,24 @@ export async function sendWhatsAppTransport(job, provider, client,
       job.interactive_qa_required===true);
   }
   if(provider==='wasender')return sendWasenderTextToChat(chatId,text);
-  // Derive only from this OTP message, never persist a separate plaintext code.
+  // One-tap entry for a verification code. WhatsApp phones hide the native
+  // "copy" button type from non-enterprise senders although Green reports it as
+  // delivered (reproduced 2026-12-24, iPhone and Android), so use a URL button.
+  // The link is derived just-in-time and never persisted; the code stays in the
+  // visible text as a backup.
   if(job.source_type==='agreement'&&job.source_id&&job.message_type==='text'&&
      job.idempotency_key?.startsWith(job.source_id+':otp:')){
     const codes=[...new Set(text.match(/(?<![0-9])[0-9]{6}(?![0-9])/g)||[])];
-    if(codes.length===1){
-      const buttonText=/[א-ת]/.test(text)?'העתקת קוד':'Copy code';
+    const entry=codes.length===1?await agreementEntryToken(
+      Deno.env.get('WHATSAPP_INTERACTIVE_SIGNING_SECRET')||'',job.source_id,
+      job.idempotency_key.slice((job.source_id+':otp:').length),
+      await digest(job.source_id+':'+codes[0])):'';
+    if(entry){
+      const hebrew=/[א-ת]/.test(text);
       try{
         return await callGreenApi('sendInteractiveButtons',{chatId,body:text,
-          buttons:[{type:'copy',buttonId:'agreement_otp_copy',buttonText,copyCode:codes[0]}]});
+          buttons:[{type:'url',buttonId:'agreement_entry',buttonText:hebrew?'כניסה לפרטי האירוע':'Open event details',
+            url:PULSE_ORIGIN+'/EventClosing?id='+encodeURIComponent(job.source_id)+(hebrew?'':'&lang=en')+'#entry='+entry}]});
       }catch(error){
         // Never resend after a timeout, missing receipt or ambiguous result.
         if(error?.deliveryUncertain!==false||![400,403].includes(error?.errorCode))throw error;

@@ -63,6 +63,47 @@ async function authenticate(a){
 async function sign(a,auth){
  return req("sign",{...auth,contentHash:a.content_hash,name:"לקוח בדיקה",accepted:Object.fromEntries(a.snapshot.clauses.map(c=>[c.code,true])),strokes:[[[.1,.2],[.2,.4],[.4,.5],[.5,.3],[.7,.4]]]});
 }
+test("one-tap entry: real button link opens the event once, for ten minutes, for the current code only",async()=>{
+ const {agreementEntryToken,entryMessage}=await load("base44/shared/agreementLink.ts");
+ const secret="s".repeat(40),f=fixture(),a=await create();globalThis.__secrets={WHATSAPP_INTERACTIVE_SIGNING_SECRET:secret};
+ const issue=await req("issue",{agreementId:a.id}),token=new URLSearchParams(new URL(issue.data.url).hash.slice(1)).get("token");
+ const session=()=>crypto.randomUUID()+crypto.randomUUID(),row=()=>f.db.EventAgreement.find(x=>x.id===a.id);
+ const link=()=>agreementEntryToken(secret,a.id,row().otp_issued_revision,row().otp_hash);
+ const send=async()=>{row().otp_sent_at="";assert.equal((await req("otp",{agreementId:a.id,token,session:session()})).status,200);return link();};
+ const enter=(entry,s=session())=>req("verify_entry",{agreementId:a.id,entry,session:s});
+ f.client.auth.me=async()=>{throw new Error("anonymous");};
+ const first=await send(),attempts=row().otp_attempts;
+ for(const bad of [undefined,"",[first],first.slice(1),"0".repeat(64),row().otp_hash,await agreementEntryToken("x".repeat(40),a.id,row().otp_issued_revision,row().otp_hash)]){
+  const r=await enter(bad);assert.equal(r.status,403);assert.equal(r.data.error,entryMessage);
+ }
+ assert.equal((await req("verify_entry",{agreementId:"missing",entry:first,session:session()})).data.error,entryMessage);
+ assert.equal((await enter(first,"short")).status,400);
+ assert.equal(row().otp_attempts,attempts);assert.equal(row().session_hash||"","");
+ // A newer code replaces the older button.
+ const second=await send();assert.notEqual(second,first);assert.equal((await enter(first)).status,403);
+ // Expired.
+ const expires=row().otp_expires_at;row().otp_expires_at=new Date(Date.now()-1).toISOString();
+ assert.equal((await enter(second)).status,403);row().otp_expires_at=expires;
+ // Too many wrong codes and a cancelled or replaced agreement stay blocked.
+ row().otp_attempts=5;assert.equal((await enter(second)).status,403);row().otp_attempts=0;
+ row().state="cancelled";assert.equal((await enter(second)).status,403);row().state="issued";
+ row().active=false;assert.equal((await enter(second)).status,403);row().active=true;
+ // Missing server secret fails closed.
+ globalThis.__secrets={};assert.equal((await enter(second)).status,403);globalThis.__secrets={WHATSAPP_INTERACTIVE_SIGNING_SECRET:secret};
+ // Two simultaneous taps: exactly one succeeds, with no access for the other.
+ const sessions=[session(),session()],both=await Promise.all(sessions.map(s=>enter(second,s)));
+ assert.deepEqual(both.map(x=>x.status===200).sort(),[false,true]);
+ const winner=both.findIndex(x=>x.status===200);
+ assert.equal(both[winner].data.id,a.id);assert.equal(both[winner].data.otp_hash,undefined);
+ assert.equal((await req("view",{agreementId:a.id,session:sessions[winner]})).status,200);
+ assert.equal((await req("view",{agreementId:a.id,session:sessions[1-winner]})).status,403);
+ assert.equal((await enter(second)).status,403);
+ assert.ok(f.db.AgreementAuditEvent.some(x=>x.kind==="verified"&&x.details?.method==="whatsapp_entry"));
+ // Typing the backup code also retires the button of that message.
+ const third=await send(),code=globalThis.__messages.at(-1).message.match(/\d{6}/)[0];
+ assert.equal((await req("verify",{agreementId:a.id,token,session:session(),code})).status,200);
+ assert.equal((await enter(third)).status,403);
+});
 test("defaults and odd-money milestones sum exactly; invalid dates rejected",()=>{
  const rows=rules.defaultMilestones(1000.01,200,"2030-01-15","2030-01-01");
  assert.deepEqual(rows.map(x=>x.amount),[200,400.01,400]);

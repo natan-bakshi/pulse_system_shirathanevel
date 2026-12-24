@@ -1,6 +1,7 @@
 // Friendly, purpose-specific public validation messages. Never soften the
 // signed agreement or turn an uncertain payment/send state into a retry prompt.
 const errors={
+ 'הכניסה הזו כבר נוצלה או שפג תוקפה. אפשר לחזור לעמוד שכבר נפתח, או להיכנס דרך הקישור האחרון שקיבלתם ולבקש קוד חדש.':'This entry button was already used or has expired. Go back to the page you already opened, or use the latest link we sent you and request a new code.',
  'הקישור הזה בוטל כי הופקה גרסה חדשה יותר של ההסכם או קישור חדש. יש לפתוח את הקישור האחרון שקיבלתם מהמשרד.':'This link was cancelled because a newer agreement or link was issued. Please open the latest link from the office.',
  'יש לאמת מחדש את מספר הטלפון באמצעות אותו קישור.':'Please verify your phone again using this same link.',
  'מכסת האימות הזמנית מוצתה. ניתן לנסות שוב כעבור 24 שעות או לפנות למשרד.':'The temporary verification limit was reached. Try again in 24 hours or contact the office.',
