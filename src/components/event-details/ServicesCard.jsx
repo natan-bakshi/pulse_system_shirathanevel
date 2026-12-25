@@ -491,7 +491,7 @@ const handleCopyTransport = (service, serviceDetails) => {
         </div>
           
           {/* מחיר וכפתורי פעולה - שורה נפרדת במובייל, צד שמאל בדסקטופ */}
-          <div className="flex flex-row lg:flex-col items-center lg:items-end justify-between lg:justify-start gap-3 mt-3 lg:mt-0 w-full lg:w-auto border-t lg:border-0 pt-2 lg:pt-0">
+          <div className={`flex flex-row lg:flex-col items-center lg:items-end justify-between lg:justify-start gap-2 sm:gap-3 mt-2 sm:mt-3 lg:mt-0 lg:w-auto border-t lg:border-0 pt-2 lg:pt-0 ${isAdmin && !isInPackage && !service.is_external ? '-ms-7 sm:ms-0' : ''}`}>
             {/* מחיר */}
             {!isInPackage && !isSupplier && !event.all_inclusive && (
               <div className="text-right lg:text-left lg:ml-4">
@@ -511,7 +511,7 @@ const handleCopyTransport = (service, serviceDetails) => {
             
             {/* כפתורי פעולה */}
             {isAdmin && (
-              <div className="flex flex-wrap gap-2 justify-end">
+              <div className="flex flex-wrap gap-0.5 sm:gap-2 justify-end">
                 <TooltipProvider>
                   <Tooltip>
                     <TooltipTrigger asChild>
