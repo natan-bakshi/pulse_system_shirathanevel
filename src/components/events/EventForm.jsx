@@ -778,7 +778,7 @@ for (const serviceItem of servicesForSave) {
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent dir={dir}
-        className="max-w-4xl max-h-[90vh] overflow-y-auto p-0 bg-white/95 backdrop-blur-sm shadow-xl"
+        className="max-w-4xl grid-cols-[minmax(0,1fr)] max-h-[90vh] overflow-y-auto p-0 bg-white/95 backdrop-blur-sm shadow-xl"
         onInteractOutside={(e) => e.preventDefault()}
         onEscapeKeyDown={(e) => e.preventDefault()}
         onPointerDownOutside={(e) => e.preventDefault()}

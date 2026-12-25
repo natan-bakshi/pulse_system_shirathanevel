@@ -135,3 +135,17 @@ test('transport points: old rows are readable, edits keep other points, first po
  assert.equal(patch.standing_time,'15:00');
  assert.deepEqual(readTransportUnits({pickup_point:patch.pickup_point,quantity:2}),edited);
 });
+
+test('service editing keeps to the width of a phone and keeps every field and action',()=>{
+ const read=file=>fs.readFileSync(file,'utf8');
+ const fields=read('src/components/services/ServiceFields.jsx'),editor=read('src/components/services/EventServiceEditor.jsx');
+ // Without this a long description or location widens the whole event dialog.
+ assert.match(fields,/fitWidth='[^']*\[contain:inline-size\]/);
+ assert.match(editor,/<div className=\{`\$\{fitWidth\} mt-1\.5/);
+ assert.match(read('src/components/events/EventForm.jsx'),/grid-cols-\[minmax\(0,1fr\)\]/);
+ for(const field of ['custom_price','quantity','min_suppliers','includes_vat','show_price_in_quote','price_display_mode',
+  'price_display_text','service_name','service_description','client_notes'])
+  assert.ok(editor.includes(`id('${field}')`)||editor.includes(`text('${field}')`),field);
+ for(const part of ['switchCurrency','SupplierArrivalFields','onSaveGlobalDescription','ContactPicker','addPoint','removePoint'])
+  assert.ok(editor.includes(`{${part}`)||editor.includes(`<${part}`)||editor.includes(`${part}(`),part);
+});

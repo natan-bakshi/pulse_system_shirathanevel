@@ -1,7 +1,7 @@
 import React,{useRef} from 'react';
 import ReactQuill from 'react-quill';
 import 'react-quill/dist/quill.snow.css';
-import {Bus,Clock,FileText,MapPin,MessageSquareText,Pencil,Plus,Save,Tag,Trash2} from 'lucide-react';
+import {Bus,Clock,FileText,Loader2,MapPin,MessageSquareText,Pencil,Plus,Save,Tag,Trash2} from 'lucide-react';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {Switch} from '@/components/ui/switch';
@@ -10,7 +10,7 @@ import {Textarea} from '@/components/ui/textarea';
 import {Select,SelectContent,SelectItem,SelectTrigger,SelectValue} from '@/components/ui/select';
 import {DropdownMenu,DropdownMenuContent,DropdownMenuItem,DropdownMenuLabel,DropdownMenuSeparator,DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
 import ContactPicker from '@/components/ui/ContactPicker';
-import {FieldGrid,FieldSection,FieldTile,SupplierArrivalFields,tileControl} from '@/components/services/ServiceFields';
+import {FieldSections,FieldTile,fitWidth,numberControl,SupplierArrivalFields,tileControl} from '@/components/services/ServiceFields';
 import {addPoint,readTransportUnits,removePoint,transportPatch,withPoint} from '@/lib/transportUnits';
 import {getCurrencySymbol,getEffectiveCurrency,convertCurrency} from '@/components/utils/currencyUtils';
 import {useLanguage} from '@/i18n/LanguageProvider';
@@ -101,7 +101,7 @@ export function ServiceFacts({service}) {
     service.show_price_in_quote===false&&[Tag,t('מחיר מוסתר'),'border-red-200/70 bg-red-50/60 text-red-900',t('הצגת מחיר')]
   ].filter(Boolean);
   if(!facts.length)return null;
-  return <div className="flex flex-wrap gap-1.5">
+  return <div className={`${fitWidth} flex flex-wrap gap-1.5`}>
     {facts.map(([Icon,text,tone,title])=><span key={title} title={title} className={`inline-flex min-w-0 max-w-full items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs ${tone}`}>
       <Icon className="h-3 w-3 shrink-0"/><span className="sr-only">{title}: </span><span className="truncate">{text}</span>
     </span>)}
@@ -114,7 +114,7 @@ function TransportFields({service,onChange,onSave}) {
   const edit=next=>onChange(transportPatch(next));
   const apply=next=>{edit(next);onSave(transportPatch(next));};
   const save=()=>onSave(transportPatch(units));
-  return <div id={fieldId(service.id,'pickup_point')} tabIndex={-1} className="space-y-3 outline-none">
+  return <div id={fieldId(service.id,'pickup_point')} tabIndex={-1} className="space-y-2 outline-none">
     {units.map((unit,u)=><div key={u} className="space-y-2">
       {units.length>1&&<div className="text-xs font-semibold text-gray-700">{t('רכב')} {u+1}</div>}
       {unit.pickupPoints.map((point,p)=>{
@@ -128,12 +128,12 @@ function TransportFields({service,onChange,onSave}) {
               {p>0&&<Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={t('מחק נקודה')} onClick={()=>apply(removePoint(units,u,p))}><Trash2 className="h-4 w-4 text-red-500"/></Button>}
             </span>
           </div>
-          <FieldGrid min="7rem">
+          <div className="grid grid-cols-2 gap-1.5 md:grid-cols-4">
             <FieldTile label={t('שעה')} tone="supplier" htmlFor={id('time')}><Input id={id('time')} type="time" value={point.time||''} onChange={e=>set({time:e.target.value})} onBlur={save} className={tileControl}/></FieldTile>
             <FieldTile label={t('מיקום')} tone="supplier" htmlFor={id('location')}><Input id={id('location')} value={point.location||''} onChange={e=>set({location:e.target.value})} onBlur={save} className={tileControl}/></FieldTile>
             <FieldTile label={t('איש קשר')} tone="supplier" htmlFor={id('name')}><Input id={id('name')} value={point.contact?.name||''} onChange={e=>set({contact:{name:e.target.value}})} onBlur={save} className={tileControl}/></FieldTile>
             <FieldTile label={t('טלפון')} tone="supplier" htmlFor={id('phone')}><Input id={id('phone')} type="tel" dir="ltr" value={point.contact?.phone||''} onChange={e=>set({contact:{phone:e.target.value}})} onBlur={save} className={`${tileControl} text-end`}/></FieldTile>
-          </FieldGrid>
+          </div>
         </div>;
       })}
       <Button type="button" variant="ghost" size="sm" className="h-8 text-xs text-sky-800" onClick={()=>apply(addPoint(units,u))}><Plus className="me-1 h-3.5 w-3.5"/>{t('הוסף נקודה')}</Button>
@@ -158,7 +158,7 @@ export default function EventServiceEditor({service,saved,definition,allInclusiv
   const commit=(field,value)=>{if(onCommit&&!same(saved?.[field],value))onCommit(field,value);};
   const choose=(field,value)=>onCommit?onCommit(field,value):onChange({[field]:value});
   const text=field=>({id:id(field),disabled:saving(field),onChange:e=>onChange({[field]:e.target.value}),onBlur:e=>commit(field,e.target.value)});
-  const toggle=name=>({id:id('section-'+name),open:section===name,onToggle:()=>onSectionChange(section===name?null:name)});
+  const description=service.service_description||(onCommit&&definition?.service_description)||'';
 
   const switchCurrency=()=>{
     const from=getEffectiveCurrency(service.currency,primaryCurrency),currency=from==='ILS'?'USD':'ILS';
@@ -168,48 +168,50 @@ export default function EventServiceEditor({service,saved,definition,allInclusiv
     if(onCommit){onCommit('currency',currency);onCommit('custom_price',custom_price);}
   };
 
-  return <div className="mt-2 space-y-2">
-    <FieldGrid min="5.75rem">
+  return <div className={`${fitWidth} mt-1.5 space-y-1.5`}>
+    <div className={`grid gap-1.5 ${allInclusive?'grid-cols-2':'grid-cols-2 min-[350px]:grid-cols-[minmax(0,1fr)_2.75rem_4.5rem_3.25rem] md:grid-cols-4'}`}>
       {!allInclusive&&<FieldTile label={t('מחיר ליחידה')} htmlFor={id('custom_price')} saving={saving('custom_price')}>
         <div className="flex items-center">
-          <Input {...text('custom_price')} type="number" inputMode="decimal" placeholder="0" value={service.custom_price||''} className={tileControl}/>
+          <Input {...text('custom_price')} type="number" inputMode="decimal" placeholder="0" value={service.custom_price||''} className={numberControl}/>
           <button type="button" onClick={switchCurrency} title={t('לחץ להחלפת מטבע')} aria-label={t('לחץ להחלפת מטבע')}
-            className="me-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-sm font-semibold text-emerald-900 hover:bg-emerald-100">
+            className="flex h-8 w-6 shrink-0 items-center justify-center rounded-md text-sm font-semibold text-emerald-900 hover:bg-emerald-100">
             {getCurrencySymbol(getEffectiveCurrency(service.currency,primaryCurrency))}
           </button>
         </div>
       </FieldTile>}
-      {!allInclusive&&<FieldTile label={t('מע"מ')} htmlFor={id('includes_vat')} saving={saving('includes_vat')}>
-        <div className="flex h-9 items-center gap-2 px-2">
-          <Switch dir="ltr" id={id('includes_vat')} checked={!!service.includes_vat} disabled={saving('includes_vat')} onCheckedChange={value=>choose('includes_vat',value)}/>
-          <span className="truncate text-xs text-gray-700">{s.vat}</span>
-        </div>
-      </FieldTile>}
       <FieldTile label={t('כמות')} htmlFor={id('quantity')} saving={saving('quantity')}>
-        <Input {...text('quantity')} type="number" inputMode="numeric" placeholder="1" value={service.quantity||''} className={tileControl}/>
+        <Input {...text('quantity')} type="number" inputMode="numeric" placeholder="1" value={service.quantity||''} className={numberControl}/>
       </FieldTile>
-      <FieldTile label={t('שיבוצים נדרשים')} htmlFor={id('min_suppliers')} tone="supplier" saving={saving('min_suppliers')}>
+      <FieldTile label={t('שיבוצים')} htmlFor={id('min_suppliers')} tone="supplier" saving={saving('min_suppliers')}
+        help={t('מספר הספקים המינימלי שצריך לשבץ לשירות זה כדי שהאירוע ייחשב "תפור"')}>
         <Select value={s.required} disabled={saving('min_suppliers')} onValueChange={value=>choose('min_suppliers',value)}>
           <SelectTrigger id={id('min_suppliers')} className={tileControl}><SelectValue/></SelectTrigger>
           <SelectContent>{SUPPLIER_COUNTS.map(n=><SelectItem key={n} value={String(n)}>{String(n)}</SelectItem>)}</SelectContent>
         </Select>
       </FieldTile>
-    </FieldGrid>
+      {!allInclusive&&<FieldTile label={t('מע"מ')} htmlFor={id('includes_vat')} saving={saving('includes_vat')}>
+        <div className="flex h-8 items-center px-1.5">
+          <Switch dir="ltr" aria-label={`${t('מע"מ')}: ${s.vat}`} id={id('includes_vat')} checked={!!service.includes_vat} disabled={saving('includes_vat')} onCheckedChange={value=>choose('includes_vat',value)}/>
+        </div>
+      </FieldTile>}
+    </div>
 
-    <div className="divide-y overflow-hidden rounded-lg border border-gray-200 bg-white">
-      <FieldSection {...toggle('arrival')} icon={MapPin} tone="supplier" title={t('התייצבות הספק')}
-        summary={service.supplier_arrival_time||service.supplier_location?`${s.time} · ${s.location}`:t('לפי האירוע')}>
+    <FieldSections open={section} onToggle={onSectionChange} sections={[
+      {name:'arrival',id:id('section-arrival'),icon:MapPin,title:t('התייצבות'),tone:'supplier',
+        summary:service.supplier_arrival_time||service.supplier_location?`${s.time} · ${s.location}`:t('לפי האירוע'),
+        children:<>
         <SupplierArrivalFields idPrefix={`service-${service.id}`} time={service.supplier_arrival_time} location={service.supplier_location}
           defaultLocation={definition?.default_supplier_location} eventTime={eventTime} eventLocation={eventLocation} savingField={savingField}
           onTime={value=>onChange({supplier_arrival_time:value})} onTimeBlur={e=>commit('supplier_arrival_time',e.target.value)}
           onLocation={(value,now)=>{onChange({supplier_location:value});if(now)commit('supplier_location',value);}}
           onLocationBlur={e=>commit('supplier_location',e.target.value.trim())}/>
-      </FieldSection>
-
-      <FieldSection {...toggle('quote')} icon={Tag} title={t('מחיר בהצעה')} summary={[s.shown,s.caption].filter(Boolean).join(' · ')}>
-        <FieldGrid min="8rem">
+      </>},
+      {name:'quote',id:id('section-quote'),icon:Tag,title:t('מחיר בהצעה'),
+        summary:[s.shown,s.caption].filter(Boolean).join(' · '),
+        children:<>
+        <div className="grid grid-cols-2 gap-1.5">
           <FieldTile label={t('הצגת מחיר')} tone="client" htmlFor={id('show_price_in_quote')} saving={saving('show_price_in_quote')}>
-            <div className="flex h-9 items-center gap-2 px-2">
+            <div className="flex h-8 items-center gap-1.5 px-1.5">
               <Checkbox id={id('show_price_in_quote')} checked={service.show_price_in_quote!==false} onCheckedChange={value=>choose('show_price_in_quote',value===true)}/>
               <span className="text-xs text-gray-700">{s.shown}</span>
             </div>
@@ -225,19 +227,20 @@ export default function EventServiceEditor({service,saved,definition,allInclusiv
               </SelectContent>
             </Select>
           </FieldTile>
-          {service.price_display_mode==='custom_text'&&<FieldTile label={t('טקסט חופשי')} tone="client" htmlFor={id('price_display_text')} saving={saving('price_display_text')}>
+          {service.price_display_mode==='custom_text'&&<FieldTile label={t('טקסט חופשי')} tone="client" className="col-span-2" htmlFor={id('price_display_text')} saving={saving('price_display_text')}>
             <Input {...text('price_display_text')} value={service.price_display_text||''} placeholder={t('הזן טקסט חופשי...')} className={tileControl}/>
           </FieldTile>}
-        </FieldGrid>
-      </FieldSection>
-
-      <FieldSection {...toggle('text')} icon={FileText} title={t('שם ותיאור')} summary={plainText(service.service_description||definition?.service_description)||s.name}>
+        </div>
+      </>},
+      {name:'text',id:id('section-text'),icon:FileText,title:t('שם ותיאור'),
+        summary:plainText(description)||s.name,
+        children:<>
         <FieldTile label={t('שם השירות באירוע זה')} tone="client" htmlFor={id('service_name')} saving={saving('service_name')}>
           <Input {...text('service_name')} value={service.service_name||definition?.service_name||''} className={tileControl}/>
         </FieldTile>
-        <div id={id('service_description')} className="rounded-lg border bg-white [&_.ql-container]:border-0 [&_.ql-toolbar]:border-x-0 [&_.ql-toolbar]:border-t-0">
+        <div id={id('service_description')} className="rounded-lg border bg-white [&_.ql-container]:border-0 [&_.ql-toolbar]:border-x-0 [&_.ql-toolbar]:border-t-0 [&_.ql-toolbar]:p-1">
           <ReactQuill
-            value={service.service_description||definition?.service_description||''}
+            value={description}
             onChange={(value,delta,source)=>{
               onChange({service_description:value});
               // A paste is saved at once so it cannot be lost before blur.
@@ -248,22 +251,24 @@ export default function EventServiceEditor({service,saved,definition,allInclusiv
             formats={['bold','italic','underline','list','bullet','header','align','link']}
             placeholder={t('תיאור מפורט של השירות')}/>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        {saving('service_description')&&<p role="status" className="flex items-center gap-1 text-xs text-gray-500"><Loader2 className="h-3 w-3 animate-spin"/>{t('שומר...')}</p>}
+        <div className="flex flex-wrap items-center justify-between gap-x-2">
           <p className="text-xs text-gray-500">{t('השינוי כאן משפיע רק על האירוע הזה.')}</p>
           {onSaveGlobalDescription&&<Button type="button" variant="ghost" size="sm" className="h-8 gap-1 text-xs text-red-800" onClick={onSaveGlobalDescription}><Save className="h-3.5 w-3.5"/>{t('עדכן כברירת מחדל גלובלית')}</Button>}
         </div>
-      </FieldSection>
-
-      <FieldSection {...toggle('note')} icon={MessageSquareText} title={t('הערה ללקוח')} summary={s.note}>
+      </>},
+      {name:'note',id:id('section-note'),icon:MessageSquareText,title:t('הערה ללקוח'),
+        summary:s.note,
+        children:<>
         <FieldTile label={t('הערה שתוצג בהצעת המחיר')} tone="client" htmlFor={id('client_notes')} saving={saving('client_notes')}>
-          <Textarea {...text('client_notes')} value={service.client_notes||''} rows={2} className="min-h-[3.5rem] resize-y border-0 bg-transparent px-2 text-sm shadow-none focus-visible:ring-0"/>
+          <Textarea {...text('client_notes')} value={service.client_notes||''} rows={2} className="min-h-[3.25rem] resize-y border-0 bg-transparent px-1.5 py-1 text-base md:text-sm shadow-none focus-visible:ring-0"/>
         </FieldTile>
-      </FieldSection>
-
-      {isTransport(definition)&&<FieldSection {...toggle('transport')} icon={Bus} tone="supplier" title={t('פרטי נסיעה')}
-        summary={readTransportUnits(service).flatMap(unit=>unit.pickupPoints).map(point=>[point.time,point.location].filter(Boolean).join(' ')).filter(Boolean).join(' · ')||t('ללא')}>
+      </>},
+      isTransport(definition)&&{name:'transport',id:id('section-transport'),icon:Bus,title:t('פרטי נסיעה'),tone:'supplier',
+        summary:readTransportUnits(service).flatMap(unit=>unit.pickupPoints).map(point=>[point.time,point.location].filter(Boolean).join(' ')).filter(Boolean).join(' · ')||t('ללא'),
+        children:<>
         <TransportFields service={service} onChange={onChange} onSave={patch=>Object.entries(patch).forEach(([field,value])=>commit(field,value))}/>
-      </FieldSection>}
-    </div>
+      </>},
+    ]}/>
   </div>;
 }
