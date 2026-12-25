@@ -1,5 +1,6 @@
 import { refreshEventStatus } from '@/lib/eventStatus';
-import {withLegacySupplierReplyRevisions} from '../../base44/shared/legacySupplierReplyRevisions.ts';
+import { parseAssignedIds } from '../../base44/shared/supplierCancellation.ts';
+import { changeAssignment } from '@/lib/assignmentWriteQueue';
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { base44 } from "@/api/base44Client";
 import { useQuery } from '@tanstack/react-query';
@@ -65,15 +66,12 @@ const SupplierEventsList = ({ supplierId }) => {
   const removeSupplierFromEvent = useCallback(async (eventServiceId) => {
     if (!window.confirm(t("האם להסיר את הספק מהאירוע?"))) return;
     try {
-      const eventService = await base44.entities.EventService.get(eventServiceId);
-      let supplierIds = [];
-      try { supplierIds = JSON.parse(eventService.supplier_ids || '[]'); } catch(e) {}
-      
-      const newSupplierIds = supplierIds.filter(id => id !== supplierId);
-      
-      await base44.entities.EventService.update(eventServiceId,
-        withLegacySupplierReplyRevisions(eventService,{supplier_ids:JSON.stringify(newSupplierIds)}));
-      await refreshEventStatus(eventService.event_id);
+      const eventService = await changeAssignment(eventServiceId, row => {
+        const supplierIds = parseAssignedIds(row.supplier_ids);
+        return supplierIds.includes(supplierId)
+          ? { supplier_ids: JSON.stringify(supplierIds.filter(id => id !== supplierId)) } : null;
+      });
+      if (eventService) await refreshEventStatus(eventService.event_id);
       
       loadSupplierEvents();
     } catch(error) {

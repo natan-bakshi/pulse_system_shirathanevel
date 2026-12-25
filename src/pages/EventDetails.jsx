@@ -3,6 +3,8 @@ import { getEventFields, getEventContacts, getClientContacts, prepareContacts, n
 import { refreshEventStatus, refreshStoredCardPolicy } from '@/lib/eventStatus';
 import { newAssignmentRecipients, verifyAndRefreshAssignment } from '@/lib/assignmentWhatsAppGuarantee';
 import {withLegacySupplierReplyRevisions} from '../../base44/shared/legacySupplierReplyRevisions.ts';
+import { parseAssignedIds, parseAssignmentMap } from '../../base44/shared/supplierCancellation.ts';
+import { changeAssignment } from '@/lib/assignmentWriteQueue';
 import { recordedPayment } from '../../base44/shared/paymentHistory.js';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useLocation, useNavigate, Navigate } from 'react-router-dom';
@@ -977,71 +979,50 @@ function EventDetailsBody() {
 
   const updateSupplierStatus = useCallback(async (eventServiceId, supplierId, newStatus) => {
     try {
-      const eventService = eventServices.find(es => es.id === eventServiceId);
-      if (!eventService) return;
-
-      let supplierStatuses = {};
-      try {
-        supplierStatuses = JSON.parse(eventService.supplier_statuses || '{}');
-      } catch (e) {
-        supplierStatuses = {};
-      }
-
       // Keep the original EventService entity UPDATE workflow until its
       // Push/reminder/calendar side effects are migrated with durable IDs.
       // The guarded CAS endpoint exists for later rollout but is NOT active.
-      supplierStatuses[supplierId] = newStatus;
-      const updateData = { supplier_statuses: JSON.stringify(supplierStatuses) };
-      if (newStatus === 'rejected') {
-        let declined = [];
-        try { declined = JSON.parse(eventService.declined_suppliers || '[]'); } catch(e) { declined = []; }
-        if (!Array.isArray(declined)) declined = [];
-        if (!declined.some(d => d.supplier_id === supplierId)) {
-          declined.push({ supplier_id: supplierId, declined_date: new Date().toISOString(), reason: '' });
-          updateData.declined_suppliers = JSON.stringify(declined);
+      await changeAssignment(eventServiceId, eventService => {
+        // Removed a moment ago: there is no assignment left to update.
+        if (!parseAssignedIds(eventService.supplier_ids).includes(supplierId)) return null;
+        const supplierStatuses = { ...parseAssignmentMap(eventService.supplier_statuses), [supplierId]: newStatus };
+        const updateData = { supplier_statuses: JSON.stringify(supplierStatuses) };
+        if (newStatus === 'rejected') {
+          let declined = [];
+          try { declined = JSON.parse(eventService.declined_suppliers || '[]'); } catch(e) { declined = []; }
+          if (!Array.isArray(declined)) declined = [];
+          if (!declined.some(d => d.supplier_id === supplierId)) {
+            declined.push({ supplier_id: supplierId, declined_date: new Date().toISOString(), reason: '' });
+            updateData.declined_suppliers = JSON.stringify(declined);
+          }
         }
-      }
-      await base44.entities.EventService.update(eventServiceId,
-        withLegacySupplierReplyRevisions(eventService,updateData));
+        return updateData;
+      });
       await refreshEventStatus(eventId);
       await loadEventData();
     } catch (error) {
       console.error("Failed to update supplier status:", error);
       alert(uiTranslate("שגיאה בעדכון סטטוס הספק"));
     }
-  }, [eventServices, loadEventData, eventId]);
+  }, [loadEventData, eventId]);
 
   const handleRemoveSupplier = useCallback(async (eventServiceId, supplierId) => {
     if (!window.confirm(uiTranslate("האם להסיר ספק זה מהשירות?"))) return;
     
     try {
-      // Read the saved row: removing suppliers in quick succession from a stale
-      // copy would put the previous one back.
-      const eventService = await base44.entities.EventService.get(eventServiceId);
-      if (!eventService) return;
-
-      let supplierIds = [];
-      let supplierStatuses = {};
-      let supplierNotes = {};
-      
-      try {
-        supplierIds = JSON.parse(eventService.supplier_ids || '[]');
-        supplierStatuses = JSON.parse(eventService.supplier_statuses || '{}');
-        supplierNotes = JSON.parse(eventService.supplier_notes || '{}');
-      } catch (e) {
-      }
-
-      supplierIds = supplierIds.filter(id => id !== supplierId);
-      delete supplierStatuses[supplierId];
-      delete supplierNotes[supplierId];
-
-      await base44.entities.EventService.update(eventServiceId,
-        withLegacySupplierReplyRevisions(eventService,{
-          supplier_ids: JSON.stringify(supplierIds),
+      await changeAssignment(eventServiceId, eventService => {
+        const supplierIds = parseAssignedIds(eventService.supplier_ids);
+        if (!supplierIds.includes(supplierId)) return null;
+        const supplierStatuses = { ...parseAssignmentMap(eventService.supplier_statuses) };
+        const supplierNotes = { ...parseAssignmentMap(eventService.supplier_notes) };
+        delete supplierStatuses[supplierId];
+        delete supplierNotes[supplierId];
+        return {
+          supplier_ids: JSON.stringify(supplierIds.filter(id => id !== supplierId)),
           supplier_statuses: JSON.stringify(supplierStatuses),
           supplier_notes: JSON.stringify(supplierNotes)
-        }));
-      
+        };
+      });
 
       await refreshEventStatus(eventId);
       await loadEventData();
