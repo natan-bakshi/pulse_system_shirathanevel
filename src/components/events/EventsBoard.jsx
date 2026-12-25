@@ -1,5 +1,7 @@
 import { refreshEventStatus } from '@/lib/eventStatus';
 import { newAssignmentRecipients, verifyAndRefreshAssignment } from '@/lib/assignmentWhatsAppGuarantee';
+import { parseAssignedIds, parseAssignmentMap } from '../../../base44/shared/supplierCancellation.ts';
+import { changeAssignment } from '@/lib/assignmentWriteQueue';
 import {withLegacySupplierReplyRevisions} from '../../../base44/shared/legacySupplierReplyRevisions.ts';
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -371,21 +373,15 @@ export default function EventsBoard() {
             // endpoint stays staged until those side effects are preserved.
             const eventService = eventServices.find(es => es.id === editingAssignment.eventServiceId);
             if (!eventService) return;
-            let supplierStatuses = {};
-            let supplierNotes = {};
-            try {
-                supplierStatuses = JSON.parse(eventService.supplier_statuses || '{}');
-                supplierNotes = JSON.parse(eventService.supplier_notes || '{}');
-            } catch (e) {
-                console.error('Error parsing supplier data:', e);
-            }
-            supplierStatuses[editingAssignment.supplierId] = editingAssignment.currentStatus;
-            supplierNotes[editingAssignment.supplierId] = editingAssignment.currentNotes;
-            await base44.entities.EventService.update(editingAssignment.eventServiceId,
-              withLegacySupplierReplyRevisions(eventService,{
-                supplier_statuses: JSON.stringify(supplierStatuses),
-                supplier_notes: JSON.stringify(supplierNotes)
-              }));
+            const { supplierId, currentStatus, currentNotes } = editingAssignment;
+            await changeAssignment(editingAssignment.eventServiceId, row => {
+                // Removed a moment ago: there is no assignment left to update.
+                if (!parseAssignedIds(row.supplier_ids).includes(supplierId)) return null;
+                return {
+                    supplier_statuses: JSON.stringify({ ...parseAssignmentMap(row.supplier_statuses), [supplierId]: currentStatus }),
+                    supplier_notes: JSON.stringify({ ...parseAssignmentMap(row.supplier_notes), [supplierId]: currentNotes })
+                };
+            });
             await refreshEventStatus(eventService.event_id);
             queryClient.invalidateQueries({ queryKey: ['eventServices'] });
             setEditingAssignment(null);

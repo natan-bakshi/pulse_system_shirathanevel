@@ -142,8 +142,10 @@ test('existing admin EventService update workflows are preserved while CAS migra
  const event=fs.readFileSync('src/pages/EventDetails.jsx','utf8');
  const board=fs.readFileSync('src/components/events/EventsBoard.jsx','utf8');
  const supplier=fs.readFileSync('src/pages/SupplierDashboard.jsx','utf8');
- assert.match(event,/base44\.entities\.EventService\.update\(eventServiceId,\s*withLegacySupplierReplyRevisions\(eventService,updateData\)\)/);
- assert.match(board,/base44\.entities\.EventService\.update\(editingAssignment\.eventServiceId/);
+ assert.match(event,/changeAssignment\(eventServiceId,/);
+ assert.match(board,/changeAssignment\(editingAssignment\.eventServiceId,/);
+ assert.match(fs.readFileSync('src/lib/assignmentWriteQueue.js','utf8'),
+  /base44\.entities\.EventService\.update\(eventServiceId,\s*withLegacySupplierReplyRevisions\(row, patch\)\)/);
  assert.match(board,/await refreshEventStatus\(eventService\.event_id\)/);
  assert.doesNotMatch(event,/functions\.invoke\('adminUpdateSupplierStatus'/);
  assert.doesNotMatch(board,/functions\.invoke\('adminUpdateSupplierStatus'/);
