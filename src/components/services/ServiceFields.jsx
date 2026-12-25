@@ -1,5 +1,5 @@
 import React from 'react';
-import {ChevronDown,HelpCircle,Loader2,MapPin} from 'lucide-react';
+import {ChevronDown,HelpCircle,Loader2} from 'lucide-react';
 import {Input} from '@/components/ui/input';
 import {Popover,PopoverContent,PopoverTrigger} from '@/components/ui/popover';
 import {useLanguage} from '@/i18n/LanguageProvider';
@@ -11,12 +11,15 @@ export const TONES={
   supplier:{tile:'border-sky-200/80 bg-sky-50/50',label:'text-sky-900',icon:'bg-sky-100 text-sky-800'},
   client:{tile:'border-red-200/70 bg-red-50/40',label:'text-red-900',icon:'bg-red-100/80 text-red-800'}
 };
-export const tileControl='h-9 w-full min-w-0 border-0 bg-transparent px-2 text-sm font-medium shadow-none focus:ring-0 focus:ring-offset-0 focus-visible:ring-0 focus-visible:ring-offset-0 md:text-sm';
+// 16px text on phones: a smaller field makes iPhones zoom the whole page in.
+export const tileControl='h-8 w-full min-w-0 border-0 bg-transparent px-1.5 text-base font-medium shadow-none focus:ring-0 focus:ring-offset-0 focus-visible:ring-0 focus-visible:ring-offset-0 md:text-sm';
 
-// Fits as many tiles in one line as the available width allows; a tile that wraps fills its line.
-export function FieldGrid({children,min='6.25rem',className=''}) {
-  return <div className={`flex flex-wrap gap-2 [&>*]:grow [&>*]:basis-[var(--tile-min)] ${className}`} style={{'--tile-min':min}}>{children}</div>;
-}
+// Without the desktop arrows, which take the room of a digit or two.
+export const numberControl=`${tileControl} px-1 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`;
+
+// Editors take the width they are given and never widen the dialog around
+// them, however long a name, a location or a description is.
+export const fitWidth='w-full min-w-0 [contain:inline-size]';
 
 // Opens on tap as well, unlike a hover-only tooltip.
 export function FieldHelp({children}) {
@@ -32,7 +35,7 @@ export function FieldHelp({children}) {
 export function FieldTile({label,htmlFor,tone='money',help,saving=false,className='',children}) {
   const style=TONES[tone];
   return <div className={`min-w-0 rounded-lg border ${style.tile} focus-within:ring-2 focus-within:ring-red-800/30 ${className}`}>
-    <div className="flex items-center gap-1 px-2 pt-1.5">
+    <div className="flex min-w-0 items-center gap-0.5 px-1.5 pt-1">
       <label htmlFor={htmlFor} className={`truncate text-[11px] font-medium leading-4 ${style.label}`}>{label}</label>
       {help&&<FieldHelp>{help}</FieldHelp>}
       {saving&&<Loader2 className="ms-auto h-3 w-3 shrink-0 animate-spin text-gray-400"/>}
@@ -41,17 +44,26 @@ export function FieldTile({label,htmlFor,tone='money',help,saving=false,classNam
   </div>;
 }
 
-// A closed row says what is set now, so opening it is needed only to change it.
-export function FieldSection({id,icon:Icon,title,summary,tone='client',open,onToggle,children}) {
-  return <div className={open?'bg-gray-50/70':''}>
-    <button type="button" aria-expanded={open} aria-controls={id} onClick={onToggle}
-      className="flex min-h-[2.75rem] w-full items-center gap-2 px-2.5 py-1.5 text-start hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-800/40">
-      <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md ${TONES[tone].icon}`}><Icon className="h-4 w-4"/></span>
-      <span className="shrink-0 text-sm font-medium text-gray-900">{title}</span>
-      <span className="min-w-0 flex-1 truncate text-end text-xs text-gray-500">{open?'':summary}</span>
-      <ChevronDown className={`h-4 w-4 shrink-0 text-gray-400 transition-transform motion-reduce:transition-none ${open?'rotate-180':''}`}/>
-    </button>
-    {open&&<div id={id} className="space-y-2 px-2.5 pb-3 pt-1">{children}</div>}
+// The groups of less frequent fields as compact buttons, two in a line on a
+// phone. Each says what is set now; the open one shows its fields underneath.
+export function FieldSections({sections,open,onToggle}) {
+  const shown=sections.filter(Boolean),active=shown.find(section=>section.name===open);
+  return <div className="space-y-1.5">
+    <div className="grid grid-cols-2 gap-1.5 md:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]">
+      {shown.map(({name,id,icon:Icon,title,summary,tone='client'})=>{
+        const isOpen=name===open;
+        return <button key={name} type="button" aria-expanded={isOpen} aria-controls={id} onClick={()=>onToggle(isOpen?null:name)}
+          className={`flex min-h-[2.75rem] min-w-0 items-center gap-1.5 rounded-lg border px-1.5 py-1 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-800/40 ${isOpen?`${TONES[tone].tile} ring-1 ring-inset ring-current/10`:'border-gray-200 bg-white hover:bg-gray-50'}`}>
+          <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md sm:h-7 sm:w-7 ${TONES[tone].icon}`}><Icon className="h-3.5 w-3.5 sm:h-4 sm:w-4"/></span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[13px] font-medium leading-4 text-gray-900">{title}</span>
+            <span className="block truncate text-[11px] leading-4 text-gray-500">{summary}</span>
+          </span>
+          <ChevronDown className={`hidden h-3.5 w-3.5 shrink-0 sm:block text-gray-400 transition-transform motion-reduce:transition-none ${isOpen?'rotate-180':''}`}/>
+        </button>;
+      })}
+    </div>
+    {active&&<div id={active.id} role="group" aria-label={active.title} className="space-y-1.5">{active.children}</div>}
   </div>;
 }
 
@@ -59,7 +71,7 @@ export function TimeTile({id,value,onChange,onBlur,saving}) {
   const {t}=useLanguage();
   return <FieldTile label={t('שעת התייצבות')} htmlFor={id} tone="supplier" saving={saving}
     help={t('אופציונלי. אם הוגדרה - היא תופיע לספק במקום שעת האירוע (ביומן, התראות, הודעות וממשק). אם תישאר ריקה - הספק יראה את שעת האירוע הרגילה.')}>
-    <Input id={id} type="time" value={value||''} onChange={e=>onChange(e.target.value)} onBlur={onBlur} disabled={saving} className={tileControl}/>
+    <Input id={id} type="time" value={value||''} onChange={e=>onChange(e.target.value)} onBlur={onBlur} disabled={saving} className={`${tileControl} max-md:[&::-webkit-calendar-picker-indicator]:hidden`}/>
   </FieldTile>;
 }
 
@@ -67,10 +79,7 @@ export function LocationTile({id,label,value,onChange,onBlur,placeholder,help,sa
   const {t}=useLanguage();
   return <FieldTile label={label||t('מיקום התייצבות')} htmlFor={id} tone="supplier" saving={saving} className={className}
     help={help||t('אופציונלי. אם הוגדר - הספק יקבל אותו במקום מיקום האירוע בהודעות, בתזכורות, ביומן ובמערכת. אם יישאר ריק - הספק יקבל את מיקום האירוע.')}>
-    <div className="relative">
-      <MapPin className="pointer-events-none absolute start-2 top-2.5 h-4 w-4 text-sky-700/60"/>
-      <Input id={id} value={value||''} maxLength={180} placeholder={placeholder} onChange={e=>onChange(e.target.value)} onBlur={onBlur} disabled={saving} className={`${tileControl} ps-8`}/>
-    </div>
+    <Input id={id} value={value||''} title={value||undefined} maxLength={180} placeholder={placeholder} onChange={e=>onChange(e.target.value)} onBlur={onBlur} disabled={saving} className={tileControl}/>
   </FieldTile>;
 }
 
@@ -78,8 +87,8 @@ export function LocationTile({id,label,value,onChange,onBlur,placeholder,help,sa
 export function SupplierArrivalFields({idPrefix,time,location,defaultLocation='',eventTime='',eventLocation='',onTime,onLocation,onTimeBlur,onLocationBlur,savingField}) {
   const {t}=useLanguage();
   const fallback=eventLocation?`${t('מיקום האירוע')}: ${eventLocation}`:t('מיקום האירוע');
-  return <div className="space-y-1.5">
-    <div className="flex flex-wrap gap-2 [&>*]:grow [&>*:first-child]:basis-[7.75rem] [&>*:last-child]:grow-[3] [&>*:last-child]:basis-40">
+  return <div className={`${fitWidth} space-y-1.5`}>
+    <div className="grid grid-cols-[7rem_minmax(0,1fr)] gap-1.5">
       <TimeTile id={`${idPrefix}-supplier_arrival_time`} value={time} onChange={onTime} onBlur={onTimeBlur} saving={savingField==='supplier_arrival_time'}/>
       <LocationTile id={`${idPrefix}-supplier_location`} value={location} onChange={onLocation} onBlur={onLocationBlur} placeholder={fallback} saving={savingField==='supplier_location'}/>
     </div>

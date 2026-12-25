@@ -335,7 +335,7 @@ const handleCopyTransport = (service, serviceDetails) => {
             
             {/* תצוגה מכווצת */}
             {!isExpanded && (
-              <div className="mr-6 space-y-1 min-w-0">
+              <div className="sm:mr-6 space-y-1 min-w-0">
                 {(service.service_description || serviceDetails?.service_description) && (
                   <div className="text-xs text-gray-500 break-words" dangerouslySetInnerHTML={{ __html: service.service_description || serviceDetails.service_description }} />
                 )}
@@ -400,33 +400,36 @@ const handleCopyTransport = (service, serviceDetails) => {
             )}
             
             {isExpanded && isAdmin && !isSupplier && !isClient && (
-              <EventServiceEditor
-                service={editableService}
-                saved={service}
-                definition={serviceDetails}
-                allInclusive={!!event.all_inclusive}
-                primaryCurrency={event?.primary_currency}
-                exchangeRate={exchangeRate}
-                eventTime={event?.event_time}
-                eventLocation={event?.location}
-                section={openSections[service.id] || null}
-                onSectionChange={section => setOpenSections(prev => ({ ...prev, [service.id]: section }))}
-                onChange={patch => setEditableServices(prev => prev.map(s => s.id === service.id ? { ...s, ...patch } : s))}
-                onCommit={(field, value) => handleUpdateServiceField(service.id, field, value)}
-                savingField={isSaving ? savingServiceField?.field : null}
-                onSaveGlobalDescription={() => handleSaveGlobalServiceDescription(service.service_id, editableService.service_description)}
-              />
+              // On a phone the fields also use the space under the selection checkbox.
+              <div className={isInPackage || service.is_external ? '' : '-ms-7 sm:ms-0'}>
+                <EventServiceEditor
+                  service={editableService}
+                  saved={service}
+                  definition={serviceDetails}
+                  allInclusive={!!event.all_inclusive}
+                  primaryCurrency={event?.primary_currency}
+                  exchangeRate={exchangeRate}
+                  eventTime={event?.event_time}
+                  eventLocation={event?.location}
+                  section={openSections[service.id] || null}
+                  onSectionChange={section => setOpenSections(prev => ({ ...prev, [service.id]: section }))}
+                  onChange={patch => setEditableServices(prev => prev.map(s => s.id === service.id ? { ...s, ...patch } : s))}
+                  onCommit={(field, value) => handleUpdateServiceField(service.id, field, value)}
+                  savingField={isSaving ? savingServiceField?.field : null}
+                  onSaveGlobalDescription={() => handleSaveGlobalServiceDescription(service.service_id, editableService.service_description)}
+                />
+              </div>
             )}
 
             {currentSupplierNote && (
-              <div className="text-sm text-blue-600 font-medium mr-6 mt-2">
+              <div className="text-sm text-blue-600 font-medium sm:mr-6 mt-2">
                 {uiTranslate("הערה עבורך:")} {currentSupplierNote}
               </div>
             )}
             
             {/* שיבוץ ספקים - תמיד גלוי (אבל לא ללקוחות) */}
             {!isClient && assignedSuppliers.length > 0 && (
-              <div className="mt-2 mr-6 space-y-2">
+              <div className="mt-2 sm:mr-6 space-y-2">
                 {assignedSuppliers.map(sup => {
                   let supplierStatuses = {};
                   try {
@@ -488,7 +491,7 @@ const handleCopyTransport = (service, serviceDetails) => {
         </div>
           
           {/* מחיר וכפתורי פעולה - שורה נפרדת במובייל, צד שמאל בדסקטופ */}
-          <div className="flex flex-row lg:flex-col items-center lg:items-end justify-between lg:justify-start gap-3 mt-3 lg:mt-0 w-full lg:w-auto border-t lg:border-0 pt-2 lg:pt-0">
+          <div className={`flex flex-row lg:flex-col items-center lg:items-end justify-between lg:justify-start gap-2 sm:gap-3 mt-2 sm:mt-3 lg:mt-0 lg:w-auto border-t lg:border-0 pt-2 lg:pt-0 ${isAdmin && !isInPackage && !service.is_external ? '-ms-7 sm:ms-0' : ''}`}>
             {/* מחיר */}
             {!isInPackage && !isSupplier && !event.all_inclusive && (
               <div className="text-right lg:text-left lg:ml-4">
@@ -508,7 +511,7 @@ const handleCopyTransport = (service, serviceDetails) => {
             
             {/* כפתורי פעולה */}
             {isAdmin && (
-              <div className="flex flex-wrap gap-2 justify-end">
+              <div className="flex flex-wrap gap-0.5 sm:gap-2 justify-end">
                 <TooltipProvider>
                   <Tooltip>
                     <TooltipTrigger asChild>
@@ -778,7 +781,7 @@ const handleCopyTransport = (service, serviceDetails) => {
           )}
         </div>
       </CardHeader>
-      <CardContent>
+      <CardContent className="px-3 sm:px-6">
         {editingSection === 'services' ? (
           <div className="space-y-4">
             <div className="p-4 bg-blue-50 rounded space-y-3">
@@ -835,9 +838,9 @@ const handleCopyTransport = (service, serviceDetails) => {
                         <Draggable key={pkg.package_id} draggableId={pkg.package_id} index={index} isDragDisabled={!isAdmin}>
                           {(provided) => (
                             <div ref={provided.innerRef} {...provided.draggableProps} className="border border-purple-200 rounded-lg overflow-hidden">
-                              <div {...provided.dragHandleProps} className="bg-purple-50 p-3 flex items-center gap-2">
-                                {isAdmin && <GripVertical className="h-5 w-5 text-gray-400" />}
-                                <div className="flex-1">
+                              <div {...provided.dragHandleProps} className="bg-purple-50 p-2 sm:p-3 flex items-center gap-2">
+                                {isAdmin && <GripVertical className="h-5 w-5 shrink-0 text-gray-400" />}
+                                <div className="min-w-0 flex-1 break-words">
                                   <strong className="text-purple-800">{pkg.package_name}</strong>
                                   {pkg.package_description && (
                                     <div className="text-sm text-gray-600 mt-1" dangerouslySetInnerHTML={{ __html: pkg.package_description }} />
@@ -913,7 +916,7 @@ const handleCopyTransport = (service, serviceDetails) => {
                                       return (
                                         <Draggable key={service.id} draggableId={service.id} index={sIndex} isDragDisabled={!isAdmin}>
                                           {(provided) => (
-                                            <div ref={provided.innerRef} {...provided.draggableProps} {...provided.dragHandleProps} className="p-3 bg-gray-50 rounded">
+                                            <div ref={provided.innerRef} {...provided.draggableProps} {...provided.dragHandleProps} className="p-2 sm:p-3 bg-gray-50 rounded">
                                               {renderServiceCard(service, serviceDetails, assignedSuppliers, supplierIds, supplierNotes, currentSupplierNote, isSaving, true)}
                                             </div>
                                           )}
@@ -978,7 +981,7 @@ const handleCopyTransport = (service, serviceDetails) => {
                         return (
                           <Draggable key={service.id} draggableId={service.id} index={index} isDragDisabled={!isAdmin}>
                             {(provided) => (
-                              <div ref={provided.innerRef} {...provided.draggableProps} className="border rounded p-3 bg-white">
+                              <div ref={provided.innerRef} {...provided.draggableProps} className="border rounded p-2 sm:p-3 bg-white">
                                 <div className="flex justify-between items-start">
                                   <div className="flex gap-3 flex-1 min-w-0">
                                     {isAdmin && (
@@ -1053,9 +1056,9 @@ const handleCopyTransport = (service, serviceDetails) => {
                     <Draggable key={pkg.package_id} draggableId={`ext-pkg-${pkg.package_id}`} index={index} isDragDisabled={!isAdmin}>
                       {(provided) => (
                         <div ref={provided.innerRef} {...provided.draggableProps} className="border border-orange-200 rounded-lg overflow-hidden bg-orange-50/30">
-                          <div {...provided.dragHandleProps} className="bg-orange-50 p-3 flex items-center gap-2">
-                            {isAdmin && <GripVertical className="h-5 w-5 text-gray-400" />}
-                            <div className="flex-1">
+                          <div {...provided.dragHandleProps} className="bg-orange-50 p-2 sm:p-3 flex items-center gap-2">
+                            {isAdmin && <GripVertical className="h-5 w-5 shrink-0 text-gray-400" />}
+                            <div className="min-w-0 flex-1 break-words">
                               <strong className="text-orange-800">{pkg.package_name}</strong>
                               {pkg.package_description && (
                                 <div className="text-sm text-gray-600 mt-1" dangerouslySetInnerHTML={{ __html: pkg.package_description }} />
@@ -1117,7 +1120,7 @@ const handleCopyTransport = (service, serviceDetails) => {
                       return (
                         <Draggable key={service.id} draggableId={service.id} index={index} isDragDisabled={!isAdmin}>
                           {(provided) => (
-                            <div ref={provided.innerRef} {...provided.draggableProps} className="border border-orange-100 rounded p-3 bg-orange-50/20">
+                            <div ref={provided.innerRef} {...provided.draggableProps} className="border border-orange-100 rounded p-2 sm:p-3 bg-orange-50/20">
                               <div className="flex gap-3 flex-1 min-w-0">
                                 <div {...provided.dragHandleProps} className="flex-1 min-w-0">
                                   {renderServiceCard(service, serviceDetails, assignedSuppliers, supplierIds, supplierNotes, '', isSaving, false)}

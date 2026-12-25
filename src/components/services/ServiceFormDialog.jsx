@@ -14,7 +14,7 @@ import {Label} from '@/components/ui/label';
 import {Switch} from '@/components/ui/switch';
 import {Select,SelectContent,SelectItem,SelectTrigger,SelectValue} from '@/components/ui/select';
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogFooter} from '@/components/ui/dialog';
-import {FieldGrid,FieldTile,LocationTile,tileControl} from '@/components/services/ServiceFields';
+import {FieldTile,LocationTile,numberControl,tileControl} from '@/components/services/ServiceFields';
 import {Loader2} from 'lucide-react';
 import ReactQuill from 'react-quill';
 import 'react-quill/dist/quill.snow.css';
@@ -202,19 +202,19 @@ function ServiceFormDialogBody({editingService=null,services=[],onOpenChange,onS
               source={formData} existing={englishRecord?.fields}
               values={englishValues} touched={englishTouched} onChange={changeEnglish}/>
             {englishError&&<p role="alert" className="text-sm text-red-700">{englishError}</p>}
-            <FieldGrid min="7.5rem">
+            <div className="grid grid-cols-3 gap-1.5">
               <FieldTile label={t("מחיר בסיס")} htmlFor="service-base-price">
                 <Input id="service-base-price" type="number" inputMode="decimal" placeholder={t("מחיר בסיס")} value={formData.base_price}
-                  onChange={e => setFormData({ ...formData, base_price: e.target.value })} className={tileControl} />
+                  onChange={e => setFormData({ ...formData, base_price: e.target.value })} className={numberControl} />
               </FieldTile>
-              <FieldTile label={t("המחיר כולל מע\"מ")} htmlFor="default_includes_vat">
-                <div className="flex h-9 items-center gap-2 px-2">
+              <FieldTile label={t("כולל מע\"מ")} htmlFor="default_includes_vat">
+                <div className="flex h-8 items-center gap-1.5 px-1.5">
                   <Switch dir="ltr" id="default_includes_vat" checked={formData.default_includes_vat}
                     onCheckedChange={checked => setFormData({ ...formData, default_includes_vat: checked })} />
-                  <span className="text-xs text-gray-700">{formData.default_includes_vat ? t("כולל") : t("לא כולל")}</span>
+                  <span className="hidden truncate text-xs text-gray-700 sm:block">{formData.default_includes_vat ? t("כולל") : t("לא כולל")}</span>
                 </div>
               </FieldTile>
-              <FieldTile label={t("שיבוצים נדרשים")} htmlFor="service-min-suppliers" tone="supplier"
+              <FieldTile label={t("שיבוצים")} htmlFor="service-min-suppliers" tone="supplier"
                 help={t("מספר הספקים המינימלי שצריך לשבץ לשירות זה כדי שהאירוע ייחשב \"תפור\" (ברירת מחדל)")}>
                 <Select value={String(formData.default_min_suppliers || 0)}
                   onValueChange={value => setFormData({ ...formData, default_min_suppliers: parseInt(value) })}>
@@ -224,7 +224,7 @@ function ServiceFormDialogBody({editingService=null,services=[],onOpenChange,onS
                   </SelectContent>
                 </Select>
               </FieldTile>
-            </FieldGrid>
+            </div>
             <LocationTile id="service-default-location" label={t("מיקום התייצבות ברירת מחדל")} value={formData.default_supplier_location}
               placeholder={t("ריק = מיקום האירוע")} onChange={value => setFormData({ ...formData, default_supplier_location: value })}
               help={t("ייכנס אוטומטית לשירות בכל אירוע שאליו הוא יתווסף מעכשיו. אפשר לשנות אותו בכל אירוע בנפרד.")} />

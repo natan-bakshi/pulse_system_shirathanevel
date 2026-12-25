@@ -856,7 +856,7 @@ export default function EventServicesManager({
           
           {/* תצוגה מכווצת */}
           {!isExpanded && (
-            <div className="mr-6 space-y-1 min-w-0">
+            <div className="sm:mr-6 space-y-1 min-w-0">
               <ServiceFacts service={service} />
               {!allInclusive && (
                 <div className="text-sm text-gray-600">
@@ -940,7 +940,7 @@ export default function EventServicesManager({
           
           {/* Assigned suppliers display */}
           {assignedSuppliers.length > 0 && (
-            <div className="mt-2 mr-6">
+            <div className="mt-2 sm:mr-6">
               <div className="text-xs text-gray-500 mb-1">{uiTranslate("ספקים משובצים:")}</div>
               <div className="flex flex-wrap gap-1">
                 {assignedSuppliers.map(sup => (
@@ -1294,9 +1294,9 @@ export default function EventServicesManager({
           {/* Packages */}
           {groupedServices.packages.map((pkg) => (
             <div key={pkg.package_id} className="border border-purple-200 rounded-lg overflow-hidden">
-              <div className="bg-purple-50 p-3 flex items-center gap-2">
-                <GripVertical className="h-5 w-5 text-gray-400" />
-                <div className="flex-1">
+              <div className="bg-purple-50 p-2 sm:p-3 flex flex-wrap items-center gap-2">
+                <GripVertical className="h-5 w-5 shrink-0 text-gray-400" />
+                <div className="min-w-0 flex-1 basis-40 break-words">
                   <strong className="text-purple-800">{pkg.package_name}</strong>
                   {pkg.package_description && (
                     <div className="text-sm text-gray-600 mt-1" dangerouslySetInnerHTML={{ __html: pkg.package_description }} />
@@ -1314,7 +1314,7 @@ export default function EventServicesManager({
                     </div>
                   )}
                 </div>
-                <div className="flex gap-2">
+                <div className="ms-auto flex gap-2">
                   <Button type="button" size="sm" variant="outline" onClick={() => handleOpenEditPackage(pkg)}>
                     <Edit className="h-4 w-4 ml-1" />{uiTranslate("ערוך")}
                   </Button>
@@ -1328,11 +1328,11 @@ export default function EventServicesManager({
               </div>
               <Droppable droppableId={pkg.package_id} type="service-in-package">
                 {(provided) => (
-                  <div {...provided.droppableProps} ref={provided.innerRef} className="p-3 space-y-2">
+                  <div {...provided.droppableProps} ref={provided.innerRef} className="p-2 sm:p-3 space-y-2">
                     {pkg.services.map((service, sIndex) => (
                       <Draggable key={service.id || service.service_id} draggableId={service.id || service.service_id} index={sIndex}>
                         {(provided) => (
-                          <div ref={provided.innerRef} {...provided.draggableProps} {...provided.dragHandleProps} className="p-3 bg-gray-50 rounded">
+                          <div ref={provided.innerRef} {...provided.draggableProps} {...provided.dragHandleProps} className="p-2 sm:p-3 bg-gray-50 rounded">
                             {renderServiceCard(service, true)}
                           </div>
                         )}
@@ -1361,7 +1361,7 @@ export default function EventServicesManager({
                   {groupedServices.standalone.map((service, index) => (
                     <Draggable key={service.id || service.service_id} draggableId={service.id || service.service_id} index={index}>
                       {(provided) => (
-                        <div ref={provided.innerRef} {...provided.draggableProps} {...provided.dragHandleProps} className="border rounded p-3 bg-white">
+                        <div ref={provided.innerRef} {...provided.draggableProps} {...provided.dragHandleProps} className="border rounded p-2 sm:p-3 bg-white">
                           {renderServiceCard(service, false)}
                         </div>
                       )}
@@ -1398,7 +1398,7 @@ export default function EventServicesManager({
 
           <div className="space-y-2">
             {groupedExternalServices.standalone.map((service) => (
-              <div key={service.id || service.service_id} className="border border-orange-100 rounded p-3 bg-orange-50/20">
+              <div key={service.id || service.service_id} className="border border-orange-100 rounded p-2 sm:p-3 bg-orange-50/20">
                 {renderServiceCard(service, false)}
               </div>
             ))}
