@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import {indexEventServicesByEvent} from '../base44/shared/notificationLookup.ts';
+import {supplierEventLocation} from '../base44/shared/supplierLocation.ts';
 import {automatedWhatsAppKey} from '../base44/shared/whatsappBusinessKeys.ts';
 
 test('scheduled_check reaches supplier audience using an explicitly passed event-service index',async()=>{
@@ -10,7 +11,7 @@ test('scheduled_check reaches supplier audience using an explicitly passed event
   const start=source.indexOf('async function processScheduledTemplate(');
   assert.ok(start>0);
   const sandbox={
-    console:{log:()=>{},warn:()=>{}},automatedWhatsAppKey,
+    console:{log:()=>{},warn:()=>{}},automatedWhatsAppKey,supplierEventLocation,
     buildEventContext:(event,supplier)=>({event_name:event.event_name,supplier_name:supplier.supplier_name}),
     replacePlaceholders:(tpl,ctx)=>String(tpl||'').replace(/\{\{(\w+)\}\}/g,(_x,k)=>ctx[k]||''),
     getClientContacts:()=>[],formatDate:d=>d,formatEventContacts:()=>'',URLSearchParams

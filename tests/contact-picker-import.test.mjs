@@ -91,7 +91,7 @@ test('shared picker is used across supplier, event, transport and settings entry
     'src/components/suppliers/SupplierFormDialog.jsx',
     'src/components/assignments/SupplierAssignmentDialog.jsx',
     'src/components/events/OrganizerContactsSection.jsx',
-    'src/components/event-details/ServicesCard.jsx',
+    'src/components/services/EventServiceEditor.jsx',
     'src/components/contact/ContactSettingsEditor.jsx',
   ];
   for (const file of consumers) {

@@ -1,3 +1,4 @@
+import { ownServiceLocation, supplierEventLocation } from '../../shared/supplierLocation.ts';
 import { getClientContacts } from '../../shared/eventFields.js';
 import { recalculateEventStatus } from '../../shared/eventReadiness.ts';
 import {withLegacySupplierReplyRevisions} from '../../shared/legacySupplierReplyRevisions.ts';
@@ -6,10 +7,10 @@ import { formatEventContacts } from '../../shared/eventContacts.ts';
 import { getEventDisplayName } from '../../shared/eventName.ts';
 import { createNotificationCore } from '../../shared/notificationCore.ts';
 import { enqueueAssignmentTransitionWhatsApp } from '../../shared/assignmentTransitionWhatsApp.ts';
-import { planEventChangeReconfirmation,closeSupersededAssignmentIntents } from '../../shared/eventChangeReconfirmation.ts';
+import { arrivalFingerprint,planEventChangeReconfirmation,closeSupersededAssignmentIntents } from '../../shared/eventChangeReconfirmation.ts';
 
 /**
- * Handles a change to supplier_arrival_time on a specific EventService.
+ * Handles a change to supplier_arrival_time or supplier_location on a specific EventService.
  * Called by the admin AFTER they updated the field, to choose what to do with the assigned suppliers.
  *
  * Modes (sent in payload.mode):
@@ -111,10 +112,7 @@ Deno.serve(async (req) => {
             // Keep this metadata in the same update as the status reset.
             const reconfirm = planEventChangeReconfirmation(eventService, {
                 kind: 'arrival_notify', supplierIds,
-                fingerprint: JSON.stringify([
-                    eventService.supplier_arrival_time || '', event.event_date || '',
-                    event.event_time || ''
-                ])
+                fingerprint: arrivalFingerprint(eventService, event)
             });
             await base44.asServiceRole.entities.EventService.update(event_service_id,
                 withLegacySupplierReplyRevisions(eventService,{
@@ -156,6 +154,7 @@ Deno.serve(async (req) => {
                                 templateId:template.id||template.type,
                                 eventDate:event.event_date,eventTime:event.event_time,
                                 supplierArrivalTime:eventService.supplier_arrival_time||'',
+                                supplierLocation:ownServiceLocation(eventService),
                                 revision:reconfirm.revision
                             });
                             confirmedWhatsApp++;
@@ -247,7 +246,8 @@ Deno.serve(async (req) => {
                                 eventId:event.id,eventServiceId:eventService.id,supplierId:supId,
                                 templateId:template.id||template.type,
                                 eventDate:event.event_date,eventTime:event.event_time,
-                                supplierArrivalTime:eventService.supplier_arrival_time||''
+                                supplierArrivalTime:eventService.supplier_arrival_time||'',
+                                supplierLocation:ownServiceLocation(eventService)
                             });
                             confirmedWhatsApp++;
                         }
@@ -360,7 +360,7 @@ function replaceVariables(text, eventObj, supplierObj, serviceObj, userObj, reso
         'event_name': getEventDisplayName(eventObj),
         'event_date': fmtDate(eventDateRaw),
         'event_time': effectiveEventTime,
-        'event_location': getVal(eventObj, ['location']),
+        'event_location': supplierObj ? supplierEventLocation(eventObj, serviceObj) : getVal(eventObj, ['location']),
         'event_type': getVal(eventObj, ['event_type']),
         'guest_count': getVal(eventObj, ['guest_count']),
         'city': getVal(eventObj, ['city']),

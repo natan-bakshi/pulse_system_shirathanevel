@@ -1,3 +1,4 @@
+import { supplierEventLocation } from '../../shared/supplierLocation.ts';
 import { sendOneSignalOrDefer } from '../../shared/outboundDelivery.ts';
 import { getClientContacts } from '../../shared/eventFields.js';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.25';
@@ -57,7 +58,7 @@ function buildEventContext(event, supplier, userOrParent, eventService) {
         family_name: event.family_name || event.event_name || '',
         event_date: formatDate(event.event_date),
         event_time: effectiveTime,
-        event_location: event.location || '',
+        event_location: supplier ? supplierEventLocation(event, eventService) : (event.location || ''),
         supplier_name: supplier ? (supplier.contact_person || supplier.supplier_name) : '',
         supplier_phone: supplier?.phone || '',
         service_name: '',

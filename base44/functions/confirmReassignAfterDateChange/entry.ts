@@ -1,3 +1,4 @@
+import { supplierEventLocation } from '../../shared/supplierLocation.ts';
 import { getClientContacts } from '../../shared/eventFields.js';
 import { recalculateEventStatus } from '../../shared/eventReadiness.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.46';
@@ -308,7 +309,7 @@ function replaceVariables(text, eventObj, supplierObj, serviceObj, userObj, reso
         'event_name': getVal(eventObj, ['event_name']),
         'event_date': getVal(eventObj, ['event_date']),
         'event_time': getVal(eventObj, ['event_time']),
-        'event_location': getVal(eventObj, ['location']),
+        'event_location': supplierObj ? supplierEventLocation(eventObj, serviceObj) : getVal(eventObj, ['location']),
         'event_type': getVal(eventObj, ['event_type']),
         'guest_count': getVal(eventObj, ['guest_count']),
         'city': getVal(eventObj, ['city']),

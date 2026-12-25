@@ -1,3 +1,4 @@
+import {ownServiceLocation} from './supplierLocation.ts';
 // Minimal server-owned context of an Event's critical field edits.
 // Only entity-change triggers may create this snapshot; UI cannot select
 // message recipients, clear approvals or enable signed buttons.
@@ -49,10 +50,12 @@ export function supplierEventAffectedService(service:any,change:any):boolean{
  if(!Array.isArray(ids)||ids.length===0)return false;
  const context=parseSupplierEventChange(change);
  if(!context)return false;
- // Preserve existing exclusion of fixed-arrival suppliers for date/time-only
- // changes. A changed location or concept affects them too.
- const onlyEventTiming=context.fields.every(f=>f==='event_date'||f==='event_time');
- return !onlyEventTiming||!String(service.supplier_arrival_time||'').trim();
+ // A service with its own arrival time ignores date/time changes, and one with
+ // its own location ignores an event location change. Anything else affects it.
+ const ownTime=!!String(service.supplier_arrival_time||'').trim();
+ const ownLocation=!!ownServiceLocation(service);
+ return !context.fields.every(f=>f==='event_date'||f==='event_time'?ownTime:
+  f==='location'?ownLocation:false);
 }
 export function eventChangeFingerprint(context:any):string{
  const c=parseSupplierEventChange(context);

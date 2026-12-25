@@ -227,7 +227,12 @@ export default function SupplierDashboard() {
                   </div>
                   <div className="flex items-center gap-2">
                     <MapPin className="h-4 w-4 text-gray-500" />
-                    <span>{event.location}</span>
+                    <span>
+                      {event.supplier_location ? <span className="font-semibold">{t("מיקום התייצבות:")} {event.location}</span> : event.location}
+                      {event.supplier_location && event.original_location && event.original_location !== event.location && (
+                        <span className="block text-xs text-gray-500">{t("(האירוע מתקיים ב")}{event.original_location})</span>
+                      )}
+                    </span>
                   </div>
                   <div className="flex items-center gap-2">
                     <Users className="h-4 w-4 text-gray-500" />

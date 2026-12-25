@@ -1,3 +1,4 @@
+import { supplierEventLocation } from '../../shared/supplierLocation.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.6';
 import { formatEventContacts } from '../../shared/eventContacts.ts';
 import { sendWhatsAppText } from '../../shared/whatsappSend.ts';
@@ -143,7 +144,7 @@ Deno.serve(async (req) => {
                                 family_name: event.family_name || event.event_name,
                                 event_date: formatDate(event.event_date),
                                 event_time: event.event_time || '',
-                                event_location: event.location || '',
+                                event_location: supplierEventLocation(event, es),
                                 event_contacts: formatEventContacts(event),
                                 supplier_name: supplier.contact_person || supplier.supplier_name,
                                 supplier_phone: supplier.phone,

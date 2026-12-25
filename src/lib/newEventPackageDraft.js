@@ -1,3 +1,5 @@
+import {defaultServiceLocation} from './serviceArrival.js';
+
 // Uses the already loaded service catalog; packages and external services
 // must never be moved as a side effect of choosing a catalog service.
 export function packageDraftOptions(catalog, eventServices) {
@@ -64,6 +66,7 @@ export function buildNewEventPackageDraft(eventServices, options, form, packageI
       added.push({
         id: `temp_${packageId}_${index}`, service_id: option.id,
         service_name: service.service_name, service_description: service.service_description || '',
+        ...defaultServiceLocation(service),
         custom_price: 0, quantity: 1, includes_vat: vat,
         min_suppliers: service.default_min_suppliers || 0,
         supplier_ids: [], supplier_statuses: {}, supplier_notes: {},

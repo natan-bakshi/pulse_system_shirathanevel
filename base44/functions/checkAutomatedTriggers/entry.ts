@@ -1,3 +1,4 @@
+import { supplierEventLocation } from '../../shared/supplierLocation.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.6';
 import { sendWhatsAppText } from '../../shared/whatsappSend.ts';
 import {automatedWhatsAppKey} from '../../shared/whatsappBusinessKeys.ts';
@@ -332,7 +333,7 @@ async function triggerNotification(base44, template, event, user, supplier, even
         event_name: event.event_name,
         event_date: event.event_date,
         event_time: event.event_time,
-        event_location: event.location,
+        event_location: supplier ? supplierEventLocation(event, eventService) : event.location,
         family_name: event.family_name || event.event_name,
         supplier_name: supplier ? (supplier.contact_person || supplier.supplier_name) : '',
         service_name: eventService ? eventService.service_name : '',

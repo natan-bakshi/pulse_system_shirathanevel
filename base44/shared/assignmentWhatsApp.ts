@@ -1,4 +1,5 @@
 import { savedAssignmentIntentKey, readAssignmentIntents } from './assignmentIntent.ts';
+import {supplierEventLocation} from './supplierLocation.ts';
 import {legacySupplierReplyRevision} from './legacySupplierReplyRevisions.ts';
 // Base44 entity event payloads can carry sub-millisecond UTC precision,
 // e.g. 2026-10-18T10:22:19.719051 while EventService.get returns the SAME
@@ -98,6 +99,7 @@ export function renderAssignmentWhatsApp(template:string,event:any,service:any,s
   const name=field(supplier,'contact_person','supplier_name','suppliername');
   const date=formatDate(field(event,'event_date','eventdate'));
   const time=field(service,'supplier_arrival_time','supplierarrivaltime')||field(event,'event_time','eventtime');
+  const location=supplierEventLocation(event,service);
   const vars:Record<string,string>={
     supplier_name:String(name),suppliername:String(name),
     service_name:String(serviceName||field(service,'service_name','servicename')),
@@ -106,7 +108,7 @@ export function renderAssignmentWhatsApp(template:string,event:any,service:any,s
     family_name:String(field(event,'family_name','familyname')||field(event,'event_name','eventname')),
     familyname:String(field(event,'family_name','familyname')||field(event,'event_name','eventname')),
     event_date:date,eventdate:date,event_time:String(time),eventtime:String(time),
-    event_location:String(field(event,'location')),eventlocation:String(field(event,'location')),
+    event_location:location,eventlocation:location,
     event_id:String(event?.id||''),supplier_note:note?'📝 הערה עבורך: '+note:'',
     supplier_phone:String(field(supplier,'phone'))
   };

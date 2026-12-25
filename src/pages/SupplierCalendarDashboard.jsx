@@ -175,7 +175,7 @@ export default function SupplierCalendarDashboard() {
                     {event.location && (
                       <span className="flex items-center gap-1">
                         <MapPin className="h-3.5 w-3.5" />
-                        {event.location}
+                        {event.supplier_location ? <span className="font-semibold">{t("התייצבות")}: {event.location}</span> : event.location}
                       </span>
                     )}
                   </div>

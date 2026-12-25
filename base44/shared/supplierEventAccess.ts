@@ -3,6 +3,7 @@
 // ONLY after proving current supplier membership against server-side records.
 // Pricing, internal notes, other supplier assignments and raw entity objects
 // must never leave this module.
+import {ownServiceLocation} from './supplierLocation.ts';
 import {parseWhatsAppPhone} from './whatsappPhone.ts';
 const ID=/^[A-Za-z0-9_-]{3,100}$/;
 const denied=()=>Object.assign(new Error('Not found'),{status:404});
@@ -146,6 +147,7 @@ export function allowedSupplierEventView(event:any,services:any[],supplierId:str
     serviceDescription:plainServiceDescription(
      s.service_description||catalog?.service_description),
     arrivalTime:text(s.supplier_arrival_time,40),
+    arrivalLocation:ownServiceLocation(s),
     standingTime:text(s.standing_time,40),
     // Pickup locations are from this supplier's assigned services ONLY.
     meetingLocation:points[0]?.location||'',

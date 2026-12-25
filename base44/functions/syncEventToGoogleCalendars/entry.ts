@@ -1,3 +1,4 @@
+import { supplierEventLocation } from '../../shared/supplierLocation.ts';
 import { getClientContacts } from '../../shared/eventFields.js';
 import { googleCalendarPatchBody } from '../../shared/googleCalendarPatchBody.ts';
 import {isGreenButtonQaFixtureEventPayload,isGreenButtonQaFixtureServicePayload}
@@ -80,7 +81,7 @@ function hasRelevantCalendarChange(entityName, triggerAction, changedFields) {
   ]);
   const eventServiceFields = new Set([
     'event_id', 'service_id', 'supplier_ids', 'supplier_statuses', 'supplier_notes',
-    'service_name', 'supplier_arrival_time', 'pickup_point', 'standing_time', 'on_site_contact_details',
+    'service_name', 'supplier_arrival_time', 'supplier_location', 'pickup_point', 'standing_time', 'on_site_contact_details',
     'calendar_sync_wake_at'
   ]);
 
@@ -337,7 +338,7 @@ function buildEventBody(event, userType, settingsMap, extraData) {
   return {
     summary,
     description,
-    location: event.location || '',
+    location: (userType === 'supplier' && extraData?.supplierLocation) || event.location || '',
     start: startDateTime,
     end: endDateTime
   };
@@ -715,7 +716,7 @@ Deno.serve(async (req) => {
             }
           } else {
             const note = supplierNotes[suppId] || '';
-            const eventBody = buildEventBody(event, 'supplier', settingsMap, { serviceName, supplierNote: note, supplierArrivalTime: es.supplier_arrival_time });
+            const eventBody = buildEventBody(event, 'supplier', settingsMap, { serviceName, supplierNote: note, supplierArrivalTime: es.supplier_arrival_time, supplierLocation: supplierEventLocation(event, es) });
             const upsertResult = await upsertCalendarEvent(accessToken, supplierCalendarId, existingCalEventId, eventBody);
             results.push({ target: 'supplier', supplierId: suppId, esId: es.id, ...upsertResult, action: existingCalEventId ? 'update' : 'create' });
 

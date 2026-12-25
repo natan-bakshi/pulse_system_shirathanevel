@@ -1,3 +1,4 @@
+import * as supplierLocation from '../base44/shared/supplierLocation.ts';
 import * as supplierCancellation from '../base44/shared/supplierCancellation.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -143,6 +144,7 @@ function compileEndpoint(file,fixtures){
         shouldScheduleAssignmentReplyReminder:()=>false,
         pendingApprovalReminderSupplierIds:()=>[]
       };
+      if(path.endsWith('shared/supplierLocation.ts'))return supplierLocation;
       throw Error('Unexpected dependency '+path);
     }
   });

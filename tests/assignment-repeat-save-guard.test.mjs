@@ -1,3 +1,4 @@
+import * as supplierLocation from '../base44/shared/supplierLocation.ts';
 import * as supplierCancellation from '../base44/shared/supplierCancellation.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -68,6 +69,7 @@ function fixture(){
      if(name.endsWith('whatsappReceipt.ts'))return {isWhatsAppEnqueueConfirmed};
      if(name.endsWith('quietHours.ts'))return {resolveNotificationDelay:()=>({shouldDelay:false})};
      if(name.endsWith('greenButtonQaFixture.ts'))return {isGreenButtonQaFixtureEventPayload,isGreenButtonQaFixtureServicePayload};
+     if(name.endsWith('shared/supplierLocation.ts'))return supplierLocation;
      throw Error('Unexpected dependency: '+name);
    }
  });

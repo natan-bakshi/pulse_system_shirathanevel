@@ -369,6 +369,8 @@ export default function AdminDashboard() {
 
   }
 
+  const editedEvent = editingAssignmentDialog && events.find(e => e.id === editingAssignmentDialog.eventServiceData?.event_id);
+
   return (
     <div className="space-y-4 sm:space-y-8">
 
@@ -728,6 +730,8 @@ export default function AdminDashboard() {
         serviceName={editingAssignmentDialog.serviceName}
         allServices={services}
         suppliers={suppliers}
+        eventTime={editedEvent?.event_time}
+        eventLocation={editedEvent?.location}
         onSaved={() => {
           queryClient.invalidateQueries({ queryKey: ['eventServices'] });
         }} />

@@ -10,7 +10,7 @@ export async function assignmentTransitionWhatsAppKey(input:{
   kind:'arrival_notify'|'arrival_cancel'|'date_cancel'|'date_reconfirm'|'event_cancel';
   eventId:string;eventServiceId?:string;supplierId:string;templateId:string;
   oldEventDate?:string;oldEventTime?:string;eventDate?:string;eventTime?:string;
-  supplierArrivalTime?:string;revision?:string;changeFingerprint?:string;
+  supplierArrivalTime?:string;supplierLocation?:string;revision?:string;changeFingerprint?:string;
 }):Promise<string>{
   const kinds=new Set(['arrival_notify','arrival_cancel','date_cancel','date_reconfirm','event_cancel']);
   if(!kinds.has(input?.kind))throw new Error('Unsupported assignment transition kind');
@@ -29,6 +29,8 @@ export async function assignmentTransitionWhatsAppKey(input:{
     String(input.oldEventDate||''),String(input.oldEventTime||''),
     String(input.eventDate||''),String(input.eventTime||''),
     String(input.supplierArrivalTime||''),
+    // Added only when set, so keys of services without a location are unchanged.
+    ...(input.supplierLocation?['location:'+input.supplierLocation]:[]),
     ...(input.revision?['reconfirmation:'+input.revision]:[]),
     ...(input.changeFingerprint?['changed_fields:'+input.changeFingerprint]:[])
   ];

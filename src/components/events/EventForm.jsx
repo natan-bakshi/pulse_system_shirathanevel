@@ -35,6 +35,7 @@ import OrganizerTypeSelector from "@/components/quotes/OrganizerTypeSelector";
 import OrganizerContactsSection from "./OrganizerContactsSection";
 import DynamicEventFieldsSection from "./DynamicEventFieldsSection";
 import { Switch } from "@/components/ui/switch";
+import { defaultServiceLocation } from '@/lib/serviceArrival';
 import GuestCountChangeDialog from "./GuestCountChangeDialog";
 import { toast } from "sonner";
 import { getField, getEventContacts, prepareContacts, validateEventFields, normalizeEventValues } from "@/lib/eventFields";
@@ -274,6 +275,7 @@ export default function EventForm({ isOpen, onClose, onSave, event, initialDate 
             quantity: 1,
             includes_vat: pkg.package_includes_vat || false,
             service_description: service.service_description || '',
+            ...defaultServiceLocation(service),
             parent_package_event_service_id: mainPkgTempId,
             is_package_main_item: false,
             supplier_ids: [],
@@ -313,6 +315,7 @@ export default function EventForm({ isOpen, onClose, onSave, event, initialDate 
         admin_notes: "",
         client_notes: "",
         service_description: service.service_description || "",
+        ...defaultServiceLocation(service),
         min_suppliers: service.default_min_suppliers !== undefined ? service.default_min_suppliers : 0,
         order_index: service.default_order_index || (orderCounter * 1000 + idx)
       });
@@ -677,6 +680,7 @@ for (const serviceItem of servicesForSave) {
         pickup_point: serviceItem.pickup_point || '',
         standing_time: serviceItem.standing_time || '',
         supplier_arrival_time: serviceItem.supplier_arrival_time || '',
+        supplier_location: String(serviceItem.supplier_location || '').trim(),
         on_site_contact_details: serviceItem.on_site_contact_details || null,
         parent_package_event_service_id: serviceItem.is_external ? null : parentId,
         
@@ -966,6 +970,8 @@ for (const serviceItem of servicesForSave) {
               primaryCurrency={formData.primary_currency}
               onPrimaryCurrencyChange={(value) => handleInputChange("primary_currency", value)}
               exchangeRate={exchangeRate}
+              eventTime={formData.event_time}
+              eventLocation={formData.location}
               servicesSectionTitle={formData.services_section_title}
               onServicesSectionTitleChange={(value) => handleInputChange("services_section_title", value)}
               standaloneServicesTitle={formData.standalone_services_title}

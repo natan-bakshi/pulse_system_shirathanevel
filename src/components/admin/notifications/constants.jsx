@@ -84,7 +84,7 @@ export const AVAILABLE_VARIABLES = {
   event_name: { description: 'שם האירוע', example: 'חתונה של משפחת כהן' },
   event_date: { description: 'תאריך האירוע', example: '15/03/2024' },
   event_time: { description: 'שעת האירוע', example: '19:00' },
-  event_location: { description: 'מיקום האירוע', example: 'אולמי הגן' },
+  event_location: { description: 'מיקום האירוע. לספק: מיקום ההתייצבות של השירות, אם הוגדר', example: 'אולמי הגן' },
   event_type: { description: 'סוג אירוע', example: 'חתונה' },
   guest_count: { description: 'מספר אורחים', example: '300' },
   city: { description: 'עיר', example: 'תל אביב' },

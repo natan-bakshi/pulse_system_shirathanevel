@@ -321,6 +321,7 @@ export default function ServiceManagement() {
     { key: 'is_default', title: t("ברירת מחדל"), render: (val) => val ? t('כן') : t('לא') },
     { key: 'default_includes_vat', title: t("כולל מע\"מ כברירת מחדל"), render: (val) => val ? t('כן') : t('לא') },
     { key: 'default_min_suppliers', title: t("מינימום ספקים") },
+    { key: 'default_supplier_location', title: t("מיקום התייצבות ברירת מחדל") },
     { key: 'admin_notes', title: t("הערות מנהל") },
   ], [t]);
 
