@@ -1,3 +1,4 @@
+import { supplierEventLocation } from '../../shared/supplierLocation.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.6';
 import { formatEventContacts } from '../../shared/eventContacts.ts';
 import {isGreenButtonQaFixtureServicePayload} from '../../shared/greenButtonQaFixture.ts';
@@ -118,7 +119,7 @@ Deno.serve(async (req) => {
                         family_name: eventData.family_name || eventData.event_name,
                         event_date: formatDate(eventData.event_date),
                         event_time: getEffectiveEventTimeForSupplier(eventData, data),
-                        event_location: eventData.location || '',
+                        event_location: supplierEventLocation(eventData, data),
                         event_contacts: formatEventContacts(eventData),
                         supplier_name: supplier.supplier_name,
                         service_name: data.service_name || service?.service_name || '',
@@ -188,7 +189,7 @@ Deno.serve(async (req) => {
                     family_name: eventData.family_name || eventData.event_name || '',
                     event_date: formatDate(eventData.event_date),
                     event_time: getEffectiveEventTimeForSupplier(eventData, data),
-                    event_location: eventData.location || '',
+                    event_location: supplierEventLocation(eventData, data),
                     event_contacts: formatEventContacts(eventData),
                     supplier_name: supplier.contact_person || supplier.supplier_name || '',
                     service_name: data.service_name || service?.service_name || '',

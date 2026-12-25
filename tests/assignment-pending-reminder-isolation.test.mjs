@@ -1,3 +1,4 @@
+import * as supplierLocation from '../base44/shared/supplierLocation.ts';
 import * as supplierCancellation from '../base44/shared/supplierCancellation.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -86,6 +87,7 @@ test('one optional reminder failure does not block assignment notices; repeated 
      if(path.endsWith('whatsappReceipt.ts'))return {isWhatsAppEnqueueConfirmed};
      if(path.endsWith('quietHours.ts'))return {resolveNotificationDelay:()=>({shouldDelay:false})};
      if(path.endsWith('greenButtonQaFixture.ts'))return {isGreenButtonQaFixtureEventPayload,isGreenButtonQaFixtureServicePayload};
+     if(path.endsWith('shared/supplierLocation.ts'))return supplierLocation;
      throw Error('Unexpected import '+path);
    }
  });

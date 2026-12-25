@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Loader2, Clock, UserCheck, UserX, MinusCircle } from 'lucide-react';
+import { Loader2, Clock, MapPin, UserCheck, UserX, MinusCircle } from 'lucide-react';
 import { handleSupplierArrivalTimeChange } from '@/functions/handleSupplierArrivalTimeChange';
 import { toast } from 'sonner';
 import {useLanguage} from '@/i18n/LanguageProvider';
 
 /**
- * Dialog shown to admin when supplier_arrival_time on a specific EventService was changed
+ * Dialog shown to admin when supplier_arrival_time or supplier_location on a specific EventService was changed
  * AND there are suppliers assigned to that service.
  *
  * Three options (mirrors DateChangeDecisionDialog):
@@ -20,11 +20,18 @@ export default function SupplierArrivalTimeChangeDialog({
   onOpenChange,
   eventServiceId,
   serviceName,
-  newArrivalTime,
-  oldArrivalTime,
+  kind = 'time',
+  newValue,
+  oldValue,
   onResolved,
 }) {
   const {t: uiTranslate}=useLanguage();
+  const text = {
+    time: { title: uiTranslate("שעת ההתייצבות השתנתה"), saved: uiTranslate("שעת ההתייצבות עודכנה במערכת בלבד"), empty: uiTranslate("שעת האירוע"), icon: Clock },
+    location: { title: uiTranslate("מיקום ההתייצבות השתנה"), saved: uiTranslate("מיקום ההתייצבות עודכן במערכת בלבד"), empty: uiTranslate("מיקום האירוע"), icon: MapPin },
+    both: { title: uiTranslate("שעת ההתייצבות והמיקום השתנו"), saved: uiTranslate("הפרטים עודכנו במערכת בלבד"), empty: uiTranslate("לפי האירוע"), icon: Clock }
+  }[kind];
+  const TitleIcon = text.icon;
   const [loadingAction, setLoadingAction] = useState(null); // 'notify' | 'cancel' | 'nothing' | null
 
   const runMode = async (mode) => {
@@ -37,7 +44,7 @@ export default function SupplierArrivalTimeChangeDialog({
       } else if (mode === 'cancel') {
         toast.success(uiTranslate("השיבוצים בוטלו. הודעות הביטול שנדרשו נשמרו בתור — מסירה טרם אומתה."));
       } else {
-        toast.success(uiTranslate("שעת ההתייצבות עודכנה במערכת בלבד"));
+        toast.success(text.saved);
       }
       onResolved?.(mode);
     } catch (error) {
@@ -59,22 +66,22 @@ export default function SupplierArrivalTimeChangeDialog({
       >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-amber-700">
-            <Clock className="h-5 w-5" />
-            {uiTranslate("שעת ההתייצבות השתנתה")}
+            <TitleIcon className="h-5 w-5" />
+            {text.title}
           </DialogTitle>
           <DialogDescription className="text-right pt-2 space-y-2">
             <div>
-              {uiTranslate("שעת ההתייצבות של הספקים בשירות")} <strong>{serviceName || ''}</strong> {uiTranslate("שונתה.")}
+              {uiTranslate("פרטי ההתייצבות של הספקים השתנו בשירות")} <strong>{serviceName || ''}</strong>.
             </div>
-            {(oldArrivalTime || newArrivalTime) && (
+            {(oldValue || newValue) && (
               <div className="text-sm">
-                {oldArrivalTime && (
+                {oldValue && (
                   <>
-                    <span className="text-gray-500">{uiTranslate("קודם:")}</span> {oldArrivalTime}
+                    <span className="text-gray-500">{uiTranslate("קודם:")}</span> {oldValue}
                     <span className="mx-2">←</span>
                   </>
                 )}
-                <span className="text-gray-500">{uiTranslate("חדש:")}</span> {newArrivalTime || '(ריק)'}
+                <span className="text-gray-500">{uiTranslate("חדש:")}</span> {newValue || text.empty}
               </div>
             )}
             <div className="pt-2">
@@ -87,7 +94,7 @@ export default function SupplierArrivalTimeChangeDialog({
           <Button
             onClick={() => runMode('notify')}
             disabled={isLoading}
-            className="bg-green-600 hover:bg-green-700 text-white justify-start h-auto py-3"
+            className="bg-green-600 hover:bg-green-700 text-white justify-start h-auto whitespace-normal py-3"
           >
             {loadingAction === 'notify' ? (
               <Loader2 className="h-5 w-5 ml-3 animate-spin" />
@@ -104,7 +111,7 @@ export default function SupplierArrivalTimeChangeDialog({
             onClick={() => runMode('cancel')}
             disabled={isLoading}
             variant="destructive"
-            className="justify-start h-auto py-3"
+            className="justify-start h-auto whitespace-normal py-3"
           >
             {loadingAction === 'cancel' ? (
               <Loader2 className="h-5 w-5 ml-3 animate-spin" />
@@ -121,7 +128,7 @@ export default function SupplierArrivalTimeChangeDialog({
             onClick={() => runMode('nothing')}
             disabled={isLoading}
             variant="outline"
-            className="justify-start h-auto py-3"
+            className="justify-start h-auto whitespace-normal py-3"
           >
             {loadingAction === 'nothing' ? (
               <Loader2 className="h-5 w-5 ml-3 animate-spin" />
@@ -130,7 +137,7 @@ export default function SupplierArrivalTimeChangeDialog({
             )}
             <div className="text-right">
               <div className="font-semibold">{uiTranslate("לא לעשות דבר")}</div>
-              <div className="text-xs text-gray-600 font-normal">{uiTranslate("השעה תתעדכן במערכת בלבד. הספקים לא יקבלו התראה.")}</div>
+              <div className="text-xs text-gray-600 font-normal">{uiTranslate("הפרטים יתעדכנו במערכת בלבד. הספקים לא יקבלו התראה.")}</div>
             </div>
           </Button>
         </div>

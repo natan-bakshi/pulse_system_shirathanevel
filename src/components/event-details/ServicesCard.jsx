@@ -9,11 +9,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Textarea } from '@/components/ui/textarea';
-import { Edit, Plus, Trash2, Save, Loader2, GripVertical, X, ChevronDown, ChevronUp, Search, Package as PackageIcon, LogOut, HelpCircle, ArrowLeftRight } from 'lucide-react';
+import { Edit, Plus, Trash2, Save, Loader2, GripVertical, X, ChevronDown, ChevronUp, Search, Package as PackageIcon, LogOut, ArrowLeftRight } from 'lucide-react';
 import { DragDropContext, Droppable, Draggable } from "@hello-pangea/dnd";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import ServiceFormDialog from '@/components/services/ServiceFormDialog';
@@ -21,9 +19,8 @@ import SupplierFormDialog from '@/components/suppliers/SupplierFormDialog';
 import SupplierContactCard from '@/components/suppliers/SupplierContactCard';
 import { base44 } from '@/api/base44Client';
 import { useQueryClient } from '@tanstack/react-query';
-import ContactPicker from '../ui/ContactPicker';
-import ReactQuill from 'react-quill';
-import 'react-quill/dist/quill.snow.css';
+import EventServiceEditor, { ServiceEditMenu, ServiceFacts } from '@/components/services/EventServiceEditor';
+import { defaultServiceLocation } from '@/lib/serviceArrival';
 import { format } from 'date-fns';
 import { getCurrencySymbol, getEffectiveCurrency, convertCurrency } from '../utils/currencyUtils';
 import { prioritizeSuppliers } from '@/lib/supplierPrioritization';
@@ -111,6 +108,7 @@ export default function ServicesCard({
   const {t: uiTranslate}=useLanguage();
   const {t,locale}=useLanguage();
   const [expandedServices, setExpandedServices] = useState({});
+  const [openSections, setOpenSections] = useState({});
   const [showNewServiceDialog, setShowNewServiceDialog] = useState(false);
   const [serviceTabs, setServiceTabs] = useState({}); // לניהול לשוניות עריכה לכל שירות
   const [copiedId, setCopiedId] = useState(null); // לניהול אייקון ה-V
@@ -151,6 +149,7 @@ export default function ServicesCard({
         quantity: 1,
         includes_vat: newServiceRecord.default_includes_vat || false,
         service_description: newServiceRecord.service_description || '',
+        ...defaultServiceLocation(newServiceRecord),
         min_suppliers: newServiceRecord.default_min_suppliers || 0,
         order_index: (eventServices.length + 1) * 10
       });
@@ -245,26 +244,13 @@ export default function ServicesCard({
     if (!window.confirm(uiTranslate("האם אתה בטוח שברצונך לעדכן את התיאור הגלובלי של השירות? שינוי זה ישפיע על כל האירועים העתידיים."))) return;
     
     try {
-      await Service.update(serviceId, { service_description: description });
+      await base44.entities.Service.update(serviceId, { service_description: description });
       alert(uiTranslate("תיאור השירות עודכן בהצלחה באופן גלובלי"));
       queryClient.invalidateQueries({ queryKey: ['services'] });
     } catch (error) {
       console.error("Failed to update global service description:", error);
       alert(uiTranslate("שגיאה בעדכון תיאור השירות"));
     }
-  };
-
-  const handleContactSelect = (serviceId, contactData) => {
-    const updatedServices = editableServices.map(s => 
-      s.id === serviceId ? { 
-        ...s, 
-        on_site_contact_details: {
-          name: contactData.name || '',
-          phone: contactData.phone || ''
-        }
-      } : s
-    );
-    setEditableServices(updatedServices);
   };
 
 const handleCopyTransport = (service, serviceDetails) => {
@@ -327,11 +313,20 @@ const handleCopyTransport = (service, serviceDetails) => {
               {isAdmin && <GripVertical className="h-4 w-4 text-gray-400 shrink-0" />}
               <div className="font-medium break-words min-w-0 flex-1">{effectiveServiceName}</div>
               {isAdmin && (
+                <ServiceEditMenu service={editableService} definition={serviceDetails} allInclusive={!!event.all_inclusive} primaryCurrency={event?.primary_currency}
+                  onPick={section => {
+                    setExpandedServices(prev => ({ ...prev, [service.id]: true }));
+                    setOpenSections(prev => ({ ...prev, [service.id]: section }));
+                  }} />
+              )}
+              {isAdmin && (
                 <Button
                   variant="ghost"
                   size="sm"
                   onClick={() => toggleServiceExpanded(service.id)}
-                  className="h-6 px-2"
+                  aria-expanded={!!isExpanded}
+                  aria-label={t('עריכת השירות')}
+                  className="h-8 px-2 shrink-0"
                 >
                   {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
                 </Button>
@@ -347,14 +342,7 @@ const handleCopyTransport = (service, serviceDetails) => {
                 {service.client_notes && (
                   <div className="text-xs text-gray-500 italic mt-1 break-words">{uiTranslate("הערה:")} {service.client_notes}</div>
                 )}
-                {isAdmin && service.price_display_mode && service.price_display_mode !== 'default' && (
-                  <div className="text-xs text-purple-600 mt-1">
-                    {service.price_display_mode === 'direct_payment' && '💳 תשלום ישיר'}
-                    {service.price_display_mode === 'estimated_price' && '~ מחיר מוערך'}
-                    {service.price_display_mode === 'custom_text' && service.price_display_text && `📝 ${service.price_display_text}`}
-                    {service.show_price_in_quote === false && ' · מחיר מוסתר'}
-                  </div>
-                )}
+                {isAdmin && <ServiceFacts service={service} />}
                 {!isSupplier && service.quantity > 1 && (
                   <div className="text-sm text-gray-600">
                     {uiTranslate("כמות:")} {service.quantity}
@@ -411,433 +399,23 @@ const handleCopyTransport = (service, serviceDetails) => {
               </div>
             )}
             
-                        {/* תצוגה מורחבת - כל שדות העריכה */}
             {isExpanded && isAdmin && !isSupplier && !isClient && (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-2 mr-6 mt-2">
-                <div className="col-span-full">
-                  <Label className="text-xs">{t('שם השירות באירוע זה')}</Label>
-                  <div className="relative">
-                    <Input
-                      value={editableService.service_name || serviceDetails?.service_name || ''}
-                      onChange={(e) => {
-                        const updatedServices = editableServices.map(s =>
-                          s.id === service.id ? { ...s, service_name: e.target.value } : s
-                        );
-                        setEditableServices(updatedServices);
-                      }}
-                      onBlur={(e) => handleUpdateServiceField(service.id, 'service_name', e.target.value)}
-                      className="text-sm h-8"
-                      disabled={isSaving && savingServiceField?.field === 'service_name'}
-                    />
-                    {isSaving && savingServiceField?.field === 'service_name' && (
-                      <Loader2 className="h-3 w-3 animate-spin absolute left-2 top-2.5 text-gray-400" />
-                    )}
-                  </div>
-                  <div className="text-xs text-blue-600 italic mt-1">{uiTranslate("שינוי כאן ישפיע רק על אירוע זה ולא על השירות הגלובלי")}</div>
-                </div>
-                {!event.all_inclusive && (
-                  <>
-                    <div>
-                      <Label className="text-xs">{t('מחיר ליחידה')}</Label>
-                      <div className="relative">
-                        <Input
-                          type="number"
-                          value={editableService.custom_price || ''}
-                          onChange={(e) => {
-                            const updatedServices = editableServices.map(s => 
-                              s.id === service.id ? { ...s, custom_price: e.target.value } : s
-                            );
-                            setEditableServices(updatedServices);
-                          }}
-                          onBlur={(e) => handleUpdateServiceField(service.id, 'custom_price', e.target.value)}
-                          className="text-sm h-8 pl-10"
-                          disabled={isSaving && savingServiceField?.field === 'custom_price'}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const currentCurrency = getEffectiveCurrency(editableService.currency, event?.primary_currency);
-                            const newCurrency = currentCurrency === 'ILS' ? 'USD' : 'ILS';
-                            const price = parseFloat(editableService.custom_price) || 0;
-                            const convertedPrice = price > 0 ? Math.round(convertCurrency(price, currentCurrency, newCurrency, exchangeRate) * 100) / 100 : 0;
-                            const updatedServices = editableServices.map(s => 
-                              s.id === service.id ? { ...s, currency: newCurrency, custom_price: convertedPrice } : s
-                            );
-                            setEditableServices(updatedServices);
-                            handleUpdateServiceField(service.id, 'currency', newCurrency);
-                            handleUpdateServiceField(service.id, 'custom_price', convertedPrice);
-                          }}
-                          className="absolute left-1 top-1/2 -translate-y-1/2 text-xs font-bold px-1.5 py-0.5 rounded hover:bg-gray-100 transition-colors text-gray-600"
-                          title={uiTranslate("לחץ להחלפת מטבע")}
-                        >
-                          {getCurrencySymbol(getEffectiveCurrency(editableService.currency, event?.primary_currency))}
-                        </button>
-                        {isSaving && savingServiceField?.field === 'custom_price' && (
-                          <Loader2 className="h-3 w-3 animate-spin absolute left-8 top-2.5 text-gray-400" />
-                        )}
-                      </div>
-                    </div>
-                  </>
-                )}
-                <div>
-                  <Label className="text-xs">{t('כמות')}</Label>
-                  <div className="relative">
-                    <Input
-                      type="number"
-                      value={editableService.quantity || 1}
-                      onChange={(e) => {
-                        const updatedServices = editableServices.map(s => 
-                          s.id === service.id ? { ...s, quantity: e.target.value } : s
-                        );
-                        setEditableServices(updatedServices);
-                      }}
-                      onBlur={(e) => handleUpdateServiceField(service.id, 'quantity', e.target.value)}
-                      className="text-sm h-8"
-                      disabled={isSaving && savingServiceField?.field === 'quantity'}
-                    />
-                    {isSaving && savingServiceField?.field === 'quantity' && (
-                      <Loader2 className="h-3 w-3 animate-spin absolute left-2 top-2.5 text-gray-400" />
-                    )}
-                  </div>
-                </div>
-                
-                {/* מינימום ספקים */}
-                <div>
-                   <div className="flex items-center gap-1 mb-1">
-                    <Label className="text-xs">{t('מינימום ספקים')}</Label>
-                    <TooltipProvider>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <HelpCircle className="h-3 w-3 text-gray-400 cursor-help" />
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          <p>{uiTranslate("כמות הספקים המינימלית הנדרשת לשירות זה")}</p>
-                        </TooltipContent>
-                      </Tooltip>
-                    </TooltipProvider>
-                  </div>
-                  <Select 
-                    value={String(editableService.min_suppliers !== undefined ? editableService.min_suppliers : (serviceDetails?.default_min_suppliers !== undefined && serviceDetails?.default_min_suppliers !== null ? serviceDetails.default_min_suppliers : 0))} 
-                    onValueChange={(value) => handleUpdateServiceField(service.id, 'min_suppliers', value)}
-                    disabled={isSaving && savingServiceField?.field === 'min_suppliers'}
-                  >
-                    <SelectTrigger className="h-8 text-sm">
-                      <SelectValue placeholder="0" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => (
-                        <SelectItem key={num} value={String(num)}>{num}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                {!event.all_inclusive && (
-                  <div className="flex items-end">
-                    <div className="flex items-center gap-2 h-8">
-                      <Checkbox
-                        id={`vat-${service.id}`}
-                        checked={editableService.includes_vat || false}
-                        onCheckedChange={(checked) => handleUpdateServiceField(service.id, 'includes_vat', checked)}
-                        disabled={isSaving && savingServiceField?.field === 'includes_vat'}
-                      />
-                      <Label htmlFor={`vat-${service.id}`} className="text-xs">{t('כולל מע"מ')}</Label>
-                      {isSaving && savingServiceField?.field === 'includes_vat' && (
-                        <Loader2 className="h-3 w-3 animate-spin text-gray-400" />
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {/* תצוגת מחיר בהצעה */}
-                <div className="col-span-full">
-                  <Label className="text-xs font-semibold text-gray-500">{t('תצוגת מחיר בהצעת מחיר')}</Label>
-                  <div className="flex flex-wrap items-center gap-3 mt-1 p-2 bg-gray-50 rounded border">
-                    <div className="flex items-center gap-1.5">
-                      <Checkbox
-                        id={`show-price-${service.id}`}
-                        checked={editableService.show_price_in_quote !== false}
-                        onCheckedChange={(checked) => handleUpdateServiceField(service.id, 'show_price_in_quote', checked)}
-                      />
-                      <Label htmlFor={`show-price-${service.id}`} className="text-xs cursor-pointer">{t('הצג מחיר')}</Label>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <Label className="text-xs text-gray-500 whitespace-nowrap">{t('כיתוב נוסף')}:</Label>
-                      <Select
-                        value={editableService.price_display_mode || 'default'}
-                        onValueChange={(value) => handleUpdateServiceField(service.id, 'price_display_mode', value)}
-                      >
-                        <SelectTrigger className="h-7 text-xs w-40">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="default">{uiTranslate("ללא כיתוב נוסף")}</SelectItem>
-                          <SelectItem value="direct_payment">{uiTranslate("תשלום ישיר")}</SelectItem>
-                          <SelectItem value="estimated_price">{uiTranslate("מחיר מוערך")}</SelectItem>
-                          <SelectItem value="custom_text">{uiTranslate("טקסט חופשי")}</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    {editableService.price_display_mode === 'custom_text' && (
-                      <div className="flex items-center gap-1.5 flex-1 min-w-[150px]">
-                        <Input
-                          value={editableService.price_display_text || ''}
-                          onChange={(e) => {
-                            const updatedServices = editableServices.map(s =>
-                              s.id === service.id ? { ...s, price_display_text: e.target.value } : s
-                            );
-                            setEditableServices(updatedServices);
-                          }}
-                          onBlur={(e) => handleUpdateServiceField(service.id, 'price_display_text', e.target.value)}
-                          placeholder={uiTranslate("הזן טקסט חופשי...")}
-                          className="h-7 text-xs"
-                        />
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* שעת התייצבות לספק - אופציונלי */}
-                <div>
-                  <div className="flex items-center gap-1 mb-1">
-                    <Label className="text-xs">{t('שעת התייצבות לספק')}</Label>
-                    <TooltipProvider>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <HelpCircle className="h-3 w-3 text-gray-400 cursor-help" />
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          <p className="max-w-xs">{uiTranslate("אופציונלי. אם הוגדרה - היא תופיע לספק במקום שעת האירוע (ביומן, התראות, הודעות וממשק). אם תישאר ריקה - הספק יראה את שעת האירוע הרגילה.")}</p>
-                        </TooltipContent>
-                      </Tooltip>
-                    </TooltipProvider>
-                  </div>
-                  <div className="relative">
-                    <Input
-                      type="time"
-                      value={editableService.supplier_arrival_time || ''}
-                      onChange={(e) => {
-                        const updatedServices = editableServices.map(s =>
-                          s.id === service.id ? { ...s, supplier_arrival_time: e.target.value } : s
-                        );
-                        setEditableServices(updatedServices);
-                      }}
-                      onBlur={(e) => handleUpdateServiceField(service.id, 'supplier_arrival_time', e.target.value)}
-                      className="text-sm h-8"
-                      disabled={isSaving && savingServiceField?.field === 'supplier_arrival_time'}
-                    />
-                    {isSaving && savingServiceField?.field === 'supplier_arrival_time' && (
-                      <Loader2 className="h-3 w-3 animate-spin absolute left-2 top-2.5 text-gray-400" />
-                    )}
-                  </div>
-                </div>
-
-                <div className="col-span-full">
-                  <Label className="text-xs">{t('תיאור לשירות (ספציפי לאירוע)')}</Label>
-                  <div className="relative">
-                    <ReactQuill
-                      value={editableService.service_description || serviceDetails?.service_description || ''}
-                      onChange={(value, delta, source) => {
-                        const updatedServices = editableServices.map(s => 
-                          s.id === service.id ? { ...s, service_description: value } : s
-                        );
-                        setEditableServices(updatedServices);
-                        // אם זו פעולת הדבקה (paste) או פעולה אחרת שאינה הקלדה ישירה - שמור מיד
-                        // כדי למנוע אובדן תוכן מודבק לפני שה-onBlur מספיק להתעדכן
-                        if (source === 'user' && delta && delta.ops && delta.ops.some(op => op.insert && typeof op.insert === 'string' && op.insert.length > 1)) {
-                          handleUpdateServiceField(service.id, 'service_description', value);
-                        }
-                      }}
-                      onBlur={(range, source, editor) => {
-                        // השתמש בערך הנוכחי מה-editor במקום מה-state (שעלול להיות לא מעודכן)
-                        const currentValue = editor.getHTML();
-                        handleUpdateServiceField(service.id, 'service_description', currentValue);
-                      }}
-                      modules={{
-                        toolbar: [
-                          ['bold', 'italic', 'underline', { 'list': 'ordered'}, { 'list': 'bullet' }],
-                          ['clean']
-                        ],
-                        clipboard: { matchVisual: false },
-                      }}
-                      formats={['bold', 'italic', 'underline', 'list', 'bullet', 'header', 'align', 'link']}
-                      className="bg-white"
-                      style={{ fontSize: '13px' }}
-                    />
-                    {isSaving && savingServiceField?.field === 'service_description' && (
-                      <div className="text-xs text-gray-500 flex items-center gap-1 mt-1">
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                        <span>{t('שומר...')}</span>
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex justify-between items-center mt-1">
-                    <div className="text-xs text-blue-600 italic">{uiTranslate("שינוי כאן ישפיע רק על אירוע זה")}</div>
-                    <Button 
-                      variant="ghost" 
-                      size="sm" 
-                      className="text-xs h-6 text-purple-700 hover:text-purple-900 hover:bg-purple-50"
-                      onClick={() => handleSaveGlobalServiceDescription(service.service_id, editableService.service_description)}
-                    >
-                      {uiTranslate("עדכן כברירת מחדל גלובלית")}
-                      <Save className="h-3 w-3 ml-1" />
-                    </Button>
-                  </div>
-                </div>
-
-                <div className="col-span-full">
-                  <Label className="text-xs">{t('הערות ללקוח (יופיעו בהצעת מחיר)')}</Label>
-                  <div className="relative">
-                    <Textarea
-                      value={editableService.client_notes || ''}
-                      onChange={(e) => {
-                        const updatedServices = editableServices.map(s => 
-                          s.id === service.id ? { ...s, client_notes: e.target.value } : s
-                        );
-                        setEditableServices(updatedServices);
-                      }}
-                      onBlur={(e) => handleUpdateServiceField(service.id, 'client_notes', e.target.value)}
-                      className="text-sm"
-                      rows={2}
-                      disabled={isSaving && savingServiceField?.field === 'client_notes'}
-                    />
-                    {isSaving && savingServiceField?.field === 'client_notes' && (
-                      <Loader2 className="h-3 w-3 animate-spin absolute left-2 top-2 text-gray-400" />
-                    )}
-                  </div>
-                </div>
-
-                {/* שדות נסיעות - הבלוק החדש והמתוקן */}
-                {isTransportService && (
-                  <div className="col-span-full space-y-4">
-                    <Label className="text-xs font-semibold text-gray-500">{t('פרטי נסיעה (נקודות איסוף ועצירה)')}</Label>
-                    
-                    {(() => {
-                      let units = [];
-                      try {
-                        const parsed = JSON.parse(editableService.pickup_point || '[]');
-                        units = Array.isArray(parsed) ? parsed : [];
-                      } catch (e) {
-                        units = [{
-                          pickupPoints: [{
-                            time: editableService.standing_time || '',
-                            location: editableService.pickup_point || '',
-                            contact: editableService.on_site_contact_details || { name: '', phone: '' }
-                          }]
-                        }];
-                      }
-
-                      // סנכרון כמות יחידות
-                      const quantity = parseInt(String(editableService.quantity || 1)) || 1;
-                      if (units.length < quantity) {
-                        while (units.length < quantity) {
-                          units.push({ pickupPoints: [{ time: '', location: '', contact: { name: '', phone: '' } }] });
-                        }
-                      }
-
-                      const handleUnitsChange = (newUnits) => {
-                        const firstPoint = newUnits[0]?.pickupPoints[0] || {};
-                        const updatedServices = editableServices.map(s => s.id === service.id ? { 
-                            ...s, 
-                            pickup_point: JSON.stringify(newUnits),
-                            standing_time: firstPoint.time || '',
-                            on_site_contact_details: firstPoint.contact || { name: '', phone: '' }
-                        } : s);
-                        setEditableServices(updatedServices);
-                      };
-
-                      const saveTransportChanges = (newUnits) => {
-                         handleUpdateServiceField(service.id, 'pickup_point', JSON.stringify(newUnits));
-                         // סנכרון שדות לגאסי לתצוגה רגילה
-                         const firstPoint = newUnits[0]?.pickupPoints[0] || {};
-                         handleUpdateServiceField(service.id, 'standing_time', firstPoint.time || '');
-                         handleUpdateServiceField(service.id, 'on_site_contact_details', firstPoint.contact || { name: '', phone: '' });
-                      };
-
-                      return units.map((unit, uIdx) => (
-                        <div key={uIdx} className="p-4 border-2 border-red-100 rounded-xl bg-red-50/20 space-y-4">
-                          <h3 className="font-bold text-red-900 flex justify-between items-center text-sm">
-                            {units.length > 1 ? `רכב ${uIdx + 1}` : uiTranslate("פרטי מסלול")}
-                          </h3>
-
-                          {unit.pickupPoints.map((point, pIdx) => (
-                            <div key={pIdx} className="bg-white p-3 rounded-lg border shadow-sm space-y-3">
-                              <div className="flex justify-between items-center">
-                                <Label className="text-xs font-bold text-gray-500">{uiTranslate("נקודה")} {pIdx + 1}</Label>
-                                {pIdx > 0 && (
-                                  <Button type="button" variant="ghost" size="sm" className="text-red-500 h-6 w-6 p-0" onClick={() => {
-                                    const newUnits = [...units];
-                                    newUnits[uIdx].pickupPoints.splice(pIdx, 1);
-                                    handleUnitsChange(newUnits);
-                                    saveTransportChanges(newUnits);
-                                  }}>
-                                    <Trash2 className="h-4 w-4" />
-                                  </Button>
-                                )}
-                              </div>
-
-                              <div className="grid grid-cols-2 gap-3">
-                              <div className="space-y-1">
-                               <Label className="text-xs">{t('שעה')}</Label>
-                               <Input type="time" value={point.time || ''} onChange={(e) => {
-                                 const newUnits = JSON.parse(JSON.stringify(units));
-                                 newUnits[uIdx].pickupPoints[pIdx].time = e.target.value;
-                                 handleUnitsChange(newUnits);
-                               }} onBlur={() => saveTransportChanges(JSON.parse(JSON.stringify(units)))} className="text-sm h-8" />
-                              </div>
-                              <div className="space-y-1">
-                               <Label className="text-xs">{t('מיקום')}</Label>
-                               <Input value={point.location || ''} onChange={(e) => {
-                                 const newUnits = JSON.parse(JSON.stringify(units));
-                                 newUnits[uIdx].pickupPoints[pIdx].location = e.target.value;
-                                 handleUnitsChange(newUnits);
-                               }} onBlur={() => saveTransportChanges(JSON.parse(JSON.stringify(units)))} className="text-sm h-8" />
-                              </div>
-                              </div>
-
-                              <div className="space-y-1">
-                              <Label className="text-xs">{t('איש קשר')}</Label>
-                              <div className="flex gap-2">
-                               <Input placeholder={uiTranslate("שם")} value={point.contact?.name || ''} onChange={(e) => {
-                                 const newUnits = JSON.parse(JSON.stringify(units));
-                                 if (!newUnits[uIdx].pickupPoints[pIdx].contact) newUnits[uIdx].pickupPoints[pIdx].contact = {};
-                                 newUnits[uIdx].pickupPoints[pIdx].contact.name = e.target.value;
-                                 handleUnitsChange(newUnits);
-                               }} onBlur={() => saveTransportChanges(JSON.parse(JSON.stringify(units)))} className="text-sm h-8" />
-                               <Input placeholder={uiTranslate("טלפון")} value={point.contact?.phone || ''} onChange={(e) => {
-                                 const newUnits = JSON.parse(JSON.stringify(units));
-                                 if (!newUnits[uIdx].pickupPoints[pIdx].contact) newUnits[uIdx].pickupPoints[pIdx].contact = {};
-                                 newUnits[uIdx].pickupPoints[pIdx].contact.phone = e.target.value;
-                                 handleUnitsChange(newUnits);
-                               }} onBlur={() => saveTransportChanges(JSON.parse(JSON.stringify(units)))} className="text-sm h-8" />
-                                  <ContactPicker onContactSelect={(c) => {
-                                    const newUnits = [...units];
-                                    if (!newUnits[uIdx].pickupPoints[pIdx].contact) newUnits[uIdx].pickupPoints[pIdx].contact = {};
-                                    newUnits[uIdx].pickupPoints[pIdx].contact.name = c.name;
-                                    newUnits[uIdx].pickupPoints[pIdx].contact.phone = c.phone;
-                                    handleUnitsChange(newUnits);
-                                    saveTransportChanges(newUnits);
-                                  }} />
-                                </div>
-                              </div>
-                            </div>
-                          ))}
-
-                          <Button type="button" variant="outline" size="sm" className="w-full border-dashed border-red-200 text-red-800 text-xs" onClick={() => {
-                            const newUnits = [...units];
-                            newUnits[uIdx].pickupPoints.push({ time: '', location: '', contact: { name: '', phone: '' } });
-                            handleUnitsChange(newUnits);
-                            saveTransportChanges(newUnits);
-                          }}>
-                            <Plus className="h-3 w-3 ml-1" />
-                            {uiTranslate("הוסף נקודה")}
-                          </Button>
-                        </div>
-                      ));
-                    })()}
-                  </div>
-                )}
-              </div>
+              <EventServiceEditor
+                service={editableService}
+                saved={service}
+                definition={serviceDetails}
+                allInclusive={!!event.all_inclusive}
+                primaryCurrency={event?.primary_currency}
+                exchangeRate={exchangeRate}
+                eventTime={event?.event_time}
+                eventLocation={event?.location}
+                section={openSections[service.id] || null}
+                onSectionChange={section => setOpenSections(prev => ({ ...prev, [service.id]: section }))}
+                onChange={patch => setEditableServices(prev => prev.map(s => s.id === service.id ? { ...s, ...patch } : s))}
+                onCommit={(field, value) => handleUpdateServiceField(service.id, field, value)}
+                savingField={isSaving ? savingServiceField?.field : null}
+                onSaveGlobalDescription={() => handleSaveGlobalServiceDescription(service.service_id, editableService.service_description)}
+              />
             )}
 
             {currentSupplierNote && (
@@ -1402,7 +980,7 @@ const handleCopyTransport = (service, serviceDetails) => {
                             {(provided) => (
                               <div ref={provided.innerRef} {...provided.draggableProps} className="border rounded p-3 bg-white">
                                 <div className="flex justify-between items-start">
-                                  <div className="flex gap-3 flex-1">
+                                  <div className="flex gap-3 flex-1 min-w-0">
                                     {isAdmin && (
                                       <TooltipProvider>
                                         <Tooltip>
@@ -1425,7 +1003,7 @@ const handleCopyTransport = (service, serviceDetails) => {
                                         </Tooltip>
                                       </TooltipProvider>
                                     )}
-                                    <div {...provided.dragHandleProps} className="flex-1">
+                                    <div {...provided.dragHandleProps} className="flex-1 min-w-0">
                                       {renderServiceCard(service, serviceDetails, assignedSuppliers, supplierIds, supplierNotes, currentSupplierNote, isSaving, false)}
                                     </div>
                                   </div>
@@ -1540,8 +1118,8 @@ const handleCopyTransport = (service, serviceDetails) => {
                         <Draggable key={service.id} draggableId={service.id} index={index} isDragDisabled={!isAdmin}>
                           {(provided) => (
                             <div ref={provided.innerRef} {...provided.draggableProps} className="border border-orange-100 rounded p-3 bg-orange-50/20">
-                              <div className="flex gap-3 flex-1">
-                                <div {...provided.dragHandleProps} className="flex-1">
+                              <div className="flex gap-3 flex-1 min-w-0">
+                                <div {...provided.dragHandleProps} className="flex-1 min-w-0">
                                   {renderServiceCard(service, serviceDetails, assignedSuppliers, supplierIds, supplierNotes, '', isSaving, false)}
                                 </div>
                               </div>

@@ -6,7 +6,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Textarea } from '@/components/ui/textarea';
-import { Plus, Trash2, GripVertical, Edit, ChevronDown, ChevronUp, Search, Package as PackageIcon, LogOut, HelpCircle, X, ArrowLeftRight } from 'lucide-react';
+import { Plus, Trash2, GripVertical, Edit, ChevronDown, ChevronUp, Search, Package as PackageIcon, LogOut, X, ArrowLeftRight } from 'lucide-react';
 import { DragDropContext, Droppable, Draggable } from "@hello-pangea/dnd";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -15,8 +15,8 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import ServiceFormDialog from '@/components/services/ServiceFormDialog';
 import SupplierFormDialog from '@/components/suppliers/SupplierFormDialog';
 import SupplierContactCard from '@/components/suppliers/SupplierContactCard';
-import ReactQuill from 'react-quill';
-import 'react-quill/dist/quill.snow.css';
+import EventServiceEditor, { ServiceEditMenu, ServiceFacts } from '@/components/services/EventServiceEditor';
+import { defaultServiceLocation } from '@/lib/serviceArrival';
 import { getCurrencySymbol, getEffectiveCurrency, convertCurrency } from '../utils/currencyUtils';
 import { prioritizeSuppliers } from '@/lib/supplierPrioritization';
 import { DEFAULT_EVENT_FIELDS, getField } from '@/lib/eventFields';
@@ -42,6 +42,8 @@ export default function EventServicesManager({
   primaryCurrency = 'ILS',
   onPrimaryCurrencyChange,
   exchangeRate = 3.6,
+  eventTime = '',
+  eventLocation = '',
   servicesSectionTitle = '',
   onServicesSectionTitleChange,
   standaloneServicesTitle = '',
@@ -52,6 +54,7 @@ export default function EventServicesManager({
   const {t: uiTranslate}=useLanguage();
   const field = key => getField(fieldConfig, key);
   const [expandedServices, setExpandedServices] = useState({});
+  const [openSections, setOpenSections] = useState({});
   const [copiedId, setCopiedId] = useState(null);
   const [serviceCreateContext,setServiceCreateContext]=useState(null);
   const [showNewSupplierDialog, setShowNewSupplierDialog] = useState(false);
@@ -171,6 +174,11 @@ export default function EventServicesManager({
     setExpandedServices(prev => ({ ...prev, [itemId]: !prev[itemId] }));
   };
 
+  const openServiceSection = (itemId, section) => {
+    setExpandedServices(prev => ({ ...prev, [itemId]: true }));
+    setOpenSections(prev => ({ ...prev, [itemId]: section }));
+  };
+
   const handleServiceCreated = createdService => {
     if(serviceCreateContext==='new-package'){
       setPackageForm(prev=>({...prev,selectedServices:[...new Set([...prev.selectedServices,createdService.id])]}));
@@ -191,6 +199,7 @@ export default function EventServicesManager({
         includes_vat: createdService.default_includes_vat || false,
         client_notes: '',
         service_description: createdService.service_description || '',
+        ...defaultServiceLocation(createdService),
         min_suppliers: createdService.default_min_suppliers || 0,
         supplier_ids: [],
         supplier_statuses: {},
@@ -233,6 +242,7 @@ export default function EventServicesManager({
         includes_vat: service.default_includes_vat || false,
         client_notes: '',
         service_description: service.service_description || '',
+        ...defaultServiceLocation(service),
         supplier_ids: [],
         supplier_statuses: {},
         supplier_notes: {},
@@ -286,18 +296,12 @@ export default function EventServicesManager({
     onServicesChange(selectedServices.filter(s => s.is_package_main_item || s.service_id !== serviceId));
   };
 
-  const handleServiceChange = useCallback((itemId, field, value) => {
-    const updatedServices = selectedServices.map(s => {
-      if (s.id === itemId) {
-        let updatedValue = value;
-        if (field === 'custom_price' || field === 'quantity') {
-          updatedValue = parseFloat(value) || 0;
-        }
-        return { ...s, [field]: updatedValue };
-      }
-      return s;
-    });
-    onServicesChange(updatedServices);
+  const handleServicePatch = useCallback((itemId, patch) => {
+    const updated = { ...patch };
+    for (const key of ['custom_price', 'quantity']) {
+      if (key in updated) updated[key] = parseFloat(updated[key]) || 0;
+    }
+    onServicesChange(selectedServices.map(s => s.id === itemId ? { ...s, ...updated } : s));
   }, [selectedServices, onServicesChange]);
 
   const handleOpenSupplierDialog = (service) => {
@@ -432,6 +436,7 @@ export default function EventServicesManager({
         quantity: 1,
         includes_vat: packageData.package_includes_vat, 
         service_description: item.serviceDetails.service_description || '',
+        ...defaultServiceLocation(item.serviceDetails),
         
         parent_package_event_service_id: mainPackageTempId,
         is_package_main_item: false,
@@ -495,6 +500,7 @@ export default function EventServicesManager({
         quantity: 1,
         includes_vat: targetPackageForDirectAdd.package_includes_vat || false,
         service_description: service.service_description || '',
+        ...defaultServiceLocation(service),
         supplier_ids: [],
         supplier_statuses: {},
         supplier_notes: {},
@@ -832,13 +838,17 @@ export default function EventServicesManager({
                   }
                 }}
             />
-            <div className="font-medium">{effectiveServiceName}</div>
+            <div className="font-medium min-w-0 flex-1 break-words">{effectiveServiceName}</div>
+            <ServiceEditMenu service={service} definition={serviceDetails} allInclusive={allInclusive} primaryCurrency={primaryCurrency}
+              onPick={section => openServiceSection(service.id, section)} />
             <Button
               type="button"
               variant="ghost"
               size="sm"
               onClick={() => toggleServiceExpanded(service.id)}
-              className="h-6 px-2"
+              aria-expanded={!!isExpanded}
+              aria-label={uiTranslate("עריכת השירות")}
+              className="h-8 px-2 shrink-0"
             >
               {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
             </Button>
@@ -847,6 +857,7 @@ export default function EventServicesManager({
           {/* תצוגה מכווצת */}
           {!isExpanded && (
             <div className="mr-6 space-y-1 min-w-0">
+              <ServiceFacts service={service} />
               {!allInclusive && (
                 <div className="text-sm text-gray-600">
                   {uiTranslate("מחיר:")} {getCurrencySymbol(getEffectiveCurrency(service.currency, primaryCurrency))}{((service.custom_price || 0) * (service.quantity || 1)).toLocaleString(undefined, { minimumFractionDigits: 2 })}
@@ -912,289 +923,19 @@ export default function EventServicesManager({
             </div>
           )}
           
-          {/* תצוגה מורחבת */}
           {isExpanded && (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-2 mr-6 mt-2">
-              <div className="col-span-full">
-                <Label className="text-xs">{uiTranslate("שם השירות באירוע זה")}</Label>
-                <Input
-                  value={service.service_name || serviceDetails?.service_name || ''}
-                  onChange={(e) => handleServiceChange(service.id, 'service_name', e.target.value)}
-                  placeholder={uiTranslate("שם השירות באירוע")}
-                  className="text-sm h-8"
-                />
-                <div className="text-xs text-blue-600 italic mt-1">{uiTranslate("שינוי כאן ישפיע רק על אירוע זה ולא על השירות הגלובלי")}</div>
-              </div>
-              {!allInclusive && (
-                <div>
-                  <Label className="text-xs">{uiTranslate("מחיר ליחידה")}</Label>
-                  <div className="relative">
-                    <Input
-                      type="number"
-                      value={service.custom_price || ''}
-                      onChange={(e) => handleServiceChange(service.id, 'custom_price', e.target.value)}
-                      placeholder={uiTranslate("מחיר")}
-                      className="text-sm h-8 pl-10"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const currentCurrency = getEffectiveCurrency(service.currency, primaryCurrency);
-                        const newCurrency = currentCurrency === 'ILS' ? 'USD' : 'ILS';
-                        const price = parseFloat(service.custom_price) || 0;
-                        const convertedPrice = price > 0 ? Math.round(convertCurrency(price, currentCurrency, newCurrency, exchangeRate) * 100) / 100 : 0;
-                        const updatedServices = selectedServices.map(s =>
-                          s.id === service.id ? { ...s, currency: newCurrency, custom_price: convertedPrice } : s
-                        );
-                        onServicesChange(updatedServices);
-                      }}
-                      className="absolute left-1 top-1/2 -translate-y-1/2 text-xs font-bold px-1.5 py-0.5 rounded hover:bg-gray-100 transition-colors text-gray-600"
-                      title={uiTranslate("לחץ להחלפת מטבע")}
-                    >
-                      {getCurrencySymbol(getEffectiveCurrency(service.currency, primaryCurrency))}
-                    </button>
-                  </div>
-                </div>
-              )}
-              <div>
-                <Label className="text-xs">{uiTranslate("כמות")}</Label>
-                <Input
-                  type="number"
-                  value={service.quantity || ''}
-                  onChange={(e) => handleServiceChange(service.id, 'quantity', e.target.value)}
-                  placeholder={uiTranslate("כמות")}
-                  className="text-sm h-8"
-                />
-              </div>
-              <div>
-                <div className="flex items-center gap-1 mb-1">
-                  <Label className="text-xs">{uiTranslate("שיבוצים נדרשים")}</Label>
-                  <TooltipProvider>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <HelpCircle className="h-3 w-3 text-gray-400 cursor-help" />
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        <p>{uiTranslate("מספר הספקים המינימלי שצריך לשבץ לשירות זה כדי שהאירוע ייחשב \"תפור\"")}</p>
-                      </TooltipContent>
-                    </Tooltip>
-                  </TooltipProvider>
-                </div>
-                <Select
-                  value={String(service.min_suppliers ?? allServices.find(definition => definition.id === service.service_id)?.default_min_suppliers ?? 0)}
-                  onValueChange={(value) => handleServiceChange(service.id, 'min_suppliers', value)}
-                >
-                  <SelectTrigger className="h-8 text-sm">
-                    <SelectValue placeholder="1" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(num => (
-                      <SelectItem key={num} value={String(num)}>{num}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              {!allInclusive && (
-                <div className="flex items-end">
-                  <div className="flex items-center gap-2 h-8">
-                    <Checkbox
-                      id={`vat-${service.id}`}
-                      checked={service.includes_vat}
-                      onCheckedChange={(checked) => handleServiceChange(service.id, 'includes_vat', checked)}
-                    />
-                    <Label htmlFor={`vat-${service.id}`} className="text-xs">{uiTranslate("כולל מע\"מ")}</Label>
-                  </div>
-                </div>
-              )}
-
-              {/* תצוגת מחיר בהצעה */}
-              <div className="col-span-full">
-                <Label className="text-xs font-semibold text-gray-500">{uiTranslate("תצוגת מחיר בהצעת מחיר")}</Label>
-                <div className="flex flex-wrap items-center gap-3 mt-1 p-2 bg-gray-50 rounded border">
-                  <div className="flex items-center gap-1.5">
-                    <Checkbox
-                      id={`show-price-${service.id}`}
-                      checked={service.show_price_in_quote !== false}
-                      onCheckedChange={(checked) => handleServiceChange(service.id, 'show_price_in_quote', checked)}
-                    />
-                    <Label htmlFor={`show-price-${service.id}`} className="text-xs cursor-pointer">{uiTranslate("הצג מחיר")}</Label>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <Label className="text-xs text-gray-500 whitespace-nowrap">{uiTranslate("כיתוב נוסף:")}</Label>
-                    <Select
-                      value={service.price_display_mode || 'default'}
-                      onValueChange={(value) => handleServiceChange(service.id, 'price_display_mode', value)}
-                    >
-                      <SelectTrigger className="h-7 text-xs w-40">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="default">{uiTranslate("ללא כיתוב נוסף")}</SelectItem>
-                        <SelectItem value="direct_payment">{uiTranslate("תשלום ישיר")}</SelectItem>
-                        <SelectItem value="estimated_price">{uiTranslate("מחיר מוערך")}</SelectItem>
-                        <SelectItem value="custom_text">{uiTranslate("טקסט חופשי")}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  {service.price_display_mode === 'custom_text' && (
-                    <div className="flex items-center gap-1.5 flex-1 min-w-[150px]">
-                      <Input
-                        value={service.price_display_text || ''}
-                        onChange={(e) => handleServiceChange(service.id, 'price_display_text', e.target.value)}
-                        placeholder={uiTranslate("הזן טקסט חופשי...")}
-                        className="h-7 text-xs"
-                      />
-                    </div>
-                  )}
-                </div>
-              </div>
-              {/* שעת התייצבות לספק - אופציונלי */}
-              <div>
-                <div className="flex items-center gap-1 mb-1">
-                  <Label className="text-xs">{uiTranslate("שעת התייצבות לספק")}</Label>
-                  <TooltipProvider>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <HelpCircle className="h-3 w-3 text-gray-400 cursor-help" />
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        <p className="max-w-xs">{uiTranslate("אופציונלי. אם הוגדרה - היא תופיע לספק במקום שעת האירוע (ביומן, התראות, הודעות וממשק). אם תישאר ריקה - הספק יראה את שעת האירוע הרגילה.")}</p>
-                      </TooltipContent>
-                    </Tooltip>
-                  </TooltipProvider>
-                </div>
-                <Input
-                  type="time"
-                  value={service.supplier_arrival_time || ''}
-                  onChange={(e) => handleServiceChange(service.id, 'supplier_arrival_time', e.target.value)}
-                  className="text-sm h-8"
-                />
-              </div>
-              <div className="col-span-full">
-                <Label className="text-xs">{uiTranslate("תיאור השירות")}</Label>
-                <ReactQuill
-                  value={service.service_description || ''}
-                  onChange={(value) => handleServiceChange(service.id, 'service_description', value)}
-                  modules={{
-                    toolbar: [
-                      ['bold', 'italic', 'underline'],
-                      [{ 'list': 'ordered'}, { 'list': 'bullet' }],
-                      ['clean']
-                    ],
-                    clipboard: { matchVisual: false },
-                  }}
-                  formats={['bold', 'italic', 'underline', 'list', 'bullet', 'header', 'align', 'link']}
-                  placeholder={uiTranslate("תיאור מפורט של השירות")}
-                  className="bg-white"
-                />
-              </div>
-              <div className="col-span-full">
-                <Label className="text-xs">{uiTranslate("הערה ללקוח (יוצג בהצעה)")}</Label>
-                <Input
-                  value={service.client_notes || ''}
-                  onChange={(e) => handleServiceChange(service.id, 'client_notes', e.target.value)}
-                  placeholder={uiTranslate("הערה שתוצג בהצעת המחיר")}
-                  className="text-sm"
-                />
-              </div>
-
-              {/* Transport Fields */}
-                  {isTransportService && (
-                    <div className="col-span-full space-y-4">
-                      <Label className="text-xs font-semibold text-gray-500">{uiTranslate("פרטי נסיעה")}</Label>
-                      
-                      {(() => {
-                          let units = [];
-                          try {
-                              const parsed = JSON.parse(service.pickup_point || service.pickuppoint || '[]');
-                              units = Array.isArray(parsed) ? parsed : [];
-                          } catch (e) {
-                              units = [{
-                                  pickupPoints: [{
-                                      time: service.standing_time || service.standingtime || '',
-                                      location: service.pickup_point || service.pickuppoint || '',
-                                      contact: service.on_site_contact_details || service.onsitecontactdetails || { name: '', phone: '' }
-                                  }]
-                              }];
-                          }
-
-                          const quantity = parseInt(service.quantity) || 1;
-                          if (units.length < quantity) {
-                               for (let i = units.length; i < quantity; i++) {
-                                  units.push({ pickupPoints: [{ time: '', location: '', contact: { name: '', phone: '' } }] });
-                               }
-                          }
-
-                          const updateTransport = (newUnits) => {
-                               const firstPoint = newUnits[0]?.pickupPoints[0] || {};
-                               const updatedServices = selectedServices.map(s => {
-                                 if (s.id === service.id) {
-                                   return {
-                                     ...s,
-                                     pickup_point: JSON.stringify(newUnits),
-                                     standing_time: firstPoint.time || '',
-                                     on_site_contact_details: firstPoint.contact || {}
-                                   };
-                                 }
-                                 return s;
-                               });
-                               onServicesChange(updatedServices);
-                          };
-
-                          return units.map((unit, uIdx) => (
-                              <div key={uIdx} className="p-3 border border-red-100 rounded-lg bg-red-50/10 space-y-3">
-                                  <div className="flex justify-between items-center">
-                                      <span className="text-xs font-bold text-red-900">{units.length > 1 ? `רכב ${uIdx + 1}` : uiTranslate("מסלול")}</span>
-                                  </div>
-                                  {unit.pickupPoints.map((point, pIdx) => (
-                                      <div key={pIdx} className="bg-white p-2 rounded border space-y-2">
-                                          <div className="flex justify-between">
-                                               <Label className="text-[10px] text-gray-500">{uiTranslate("נקודה")} {pIdx + 1}</Label>
-                                               {pIdx > 0 && <Trash2 className="h-3 w-3 text-red-500 cursor-pointer" onClick={() => {
-                                                   const newUnits = [...units];
-                                                   newUnits[uIdx].pickupPoints.splice(pIdx, 1);
-                                                   updateTransport(newUnits);
-                                               }}/>}
-                                          </div>
-                                          <div className="grid grid-cols-2 gap-2">
-                                              <Input type="time" value={point.time} onChange={(e) => {
-                                                  const newUnits = [...units];
-                                                  newUnits[uIdx].pickupPoints[pIdx].time = e.target.value;
-                                                  updateTransport(newUnits);
-                                              }} className="h-7 text-xs" />
-                                              <Input value={point.location} placeholder={uiTranslate("מיקום")} onChange={(e) => {
-                                                  const newUnits = [...units];
-                                                  newUnits[uIdx].pickupPoints[pIdx].location = e.target.value;
-                                                  updateTransport(newUnits);
-                                              }} className="h-7 text-xs" />
-                                          </div>
-                                           <div className="flex gap-1">
-                                              <Input value={point.contact?.name || ''} placeholder={uiTranslate("איש קשר")} onChange={(e) => {
-                                                  const newUnits = [...units];
-                                                  if (!newUnits[uIdx].pickupPoints[pIdx].contact) newUnits[uIdx].pickupPoints[pIdx].contact = {};
-                                                  newUnits[uIdx].pickupPoints[pIdx].contact.name = e.target.value;
-                                                  updateTransport(newUnits);
-                                              }} className="h-7 text-xs" />
-                                               <Input value={point.contact?.phone || ''} placeholder={uiTranslate("טלפון")} onChange={(e) => {
-                                                  const newUnits = [...units];
-                                                  if (!newUnits[uIdx].pickupPoints[pIdx].contact) newUnits[uIdx].pickupPoints[pIdx].contact = {};
-                                                  newUnits[uIdx].pickupPoints[pIdx].contact.phone = e.target.value;
-                                                  updateTransport(newUnits);
-                                              }} className="h-7 text-xs" />
-                                          </div>
-                                      </div>
-                                  ))}
-                                  <Button type="button" variant="ghost" size="sm" className="w-full text-xs text-red-700 h-6" onClick={() => {
-                                      const newUnits = [...units];
-                                      newUnits[uIdx].pickupPoints.push({ time: '', location: '', contact: { name: '', phone: '' } });
-                                      updateTransport(newUnits);
-                                  }}>{uiTranslate("+ הוסף נקודה")}</Button>
-                              </div>
-                          ));
-                      })()}
-                    </div>
-                  )}
-            </div>
+            <EventServiceEditor
+              service={service}
+              definition={serviceDetails}
+              allInclusive={allInclusive}
+              primaryCurrency={primaryCurrency}
+              exchangeRate={exchangeRate}
+              eventTime={eventTime}
+              eventLocation={eventLocation}
+              section={openSections[service.id] || null}
+              onSectionChange={section => setOpenSections(prev => ({ ...prev, [service.id]: section }))}
+              onChange={patch => handleServicePatch(service.id, patch)}
+            />
           )}
           
           {/* Assigned suppliers display */}

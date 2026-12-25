@@ -1,3 +1,4 @@
+import { supplierEventLocation } from '../../shared/supplierLocation.ts';
 import { sendOneSignalOrDefer, drainDeferredOutbound } from '../../shared/outboundDelivery.ts';
 import { loadEventReadiness,readAll } from '../../shared/eventReadiness.ts';
 import {eventReminderWhatsAppKey} from '../../shared/whatsappBusinessKeys.ts';
@@ -611,7 +612,7 @@ function buildEventCtx(event, supplier, userOrAdmin, eventService) {
         family_name: event.family_name || event.event_name || '',
         event_date: fmtDate(event.event_date),
         event_time: effectiveTime,
-        event_location: event.location || '',
+        event_location: supplier ? supplierEventLocation(event, eventService) : (event.location || ''),
         supplier_name: supplier ? (supplier.contact_person || supplier.supplier_name) : '',
         supplier_phone: supplier?.phone || '',
         service_name: '',

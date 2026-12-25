@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import {supplierEventLocation} from '../base44/shared/supplierLocation.ts';
 import {automatedWhatsAppKey} from '../base44/shared/whatsappBusinessKeys.ts';
 import {whatsappEnqueueReceiptState} from '../base44/shared/whatsappReceipt.ts';
 
@@ -29,7 +30,7 @@ function runner({quiet=false,transportReceipt=null}={}){
  const sandbox={
   console:{log:()=>{},error:()=>{}},
   isInQuietHours:()=>quiet,getQuietHoursEndTime:()=>new Date('2026-11-20T06:00:00Z'),
-  automatedWhatsAppKey,whatsappEnqueueReceiptState,
+  automatedWhatsAppKey,whatsappEnqueueReceiptState,supplierEventLocation,
   attachOutboxInAppReceipt:async()=>{},
   sendWhatsAppText:async(phone,text,_client,opts)=>{
    sentCalls.push({phone,text,opts});

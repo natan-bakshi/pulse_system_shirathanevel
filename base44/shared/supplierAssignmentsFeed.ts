@@ -6,6 +6,8 @@
 import {supplierMatchesUser,supplierIsActivelyAssigned}
  from './supplierEventAccess.ts';
 
+import {ownServiceLocation,supplierEventLocation} from './supplierLocation.ts';
+
 const ID=/^[A-Za-z0-9_-]{3,100}$/;
 // The old global scan paged through ~2,850 EventService rows on EVERY
 // supplier login and often exceeded function/read budgets. Query by the
@@ -15,7 +17,7 @@ const EVENT_FIELDS=['id','event_name','family_name','child_name','event_date',
  'event_time','location','city','guest_count'];
 const projection=[
  'id','event_id','service_id','supplier_ids','supplier_statuses',
- 'supplier_notes','supplier_arrival_time','service_name',
+ 'supplier_notes','supplier_arrival_time','supplier_location','service_name',
  'service_description','is_external'
 ];
 const forbidden=(code='forbidden')=>Object.assign(new Error(code),{status:403,code});
@@ -73,7 +75,10 @@ export function supplierFeedAssignment(assignment:any,event:any,service:any,
   event_time:isActive?(arrival||safe(event.event_time,40)):'',
   original_event_time:isActive?safe(event.event_time,40):'',
   supplier_arrival_time:arrival,
-  location:isActive?safe(event.location,180):'',
+  location:isActive?safe(supplierEventLocation(event,assignment),180):'',
+  // Only a location that differs from the event itself is labelled separately.
+  supplier_location:isActive?ownServiceLocation(assignment):'',
+  original_location:isActive?safe(event.location,180):'',
   city:isActive?safe(event.city,90):'',
   guest_count:isActive?number(event.guest_count):0,
   serviceName:safe(assignment.service_name||service?.service_name,130)||'שירות שנדחה',

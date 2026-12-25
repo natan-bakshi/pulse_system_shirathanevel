@@ -6,13 +6,14 @@ import { base44 } from '@/api/base44Client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Loader2, Save, X, Plus, Search } from 'lucide-react';
 import ContactPicker from '@/components/ui/ContactPicker';
 import { prioritizeSuppliers } from '@/lib/supplierPrioritization';
+import AssignmentServiceFields from '@/components/services/AssignmentServiceFields';
+import SupplierArrivalTimeChangeDialog from '@/components/event-details/SupplierArrivalTimeChangeDialog';
+import {arrivalChangeForSuppliers,changedArrivalFields} from '@/lib/serviceArrival';
 import {useLanguage} from '@/i18n/LanguageProvider';
 
 export default function SupplierAssignmentDialog({
@@ -23,6 +24,8 @@ export default function SupplierAssignmentDialog({
   serviceName,
   allServices,
   suppliers,
+  eventTime = '',
+  eventLocation = '',
   onSaved
 }) {
   const {t: uiTranslate}=useLanguage();
@@ -40,6 +43,7 @@ export default function SupplierAssignmentDialog({
   });
 
   const [editingService, setEditingService] = useState(null);
+  const [arrivalChange, setArrivalChange] = useState(null);
 
   // Initialize editing state when dialog opens
   React.useEffect(() => {
@@ -67,6 +71,9 @@ export default function SupplierAssignmentDialog({
         supplierNotes,
         serviceNotes: eventServiceData.client_notes || '',
         serviceCategory: service?.category || '',
+        arrivalTime: eventServiceData.supplier_arrival_time || '',
+        location: eventServiceData.supplier_location || '',
+        defaultLocation: service?.default_supplier_location || '',
         minSuppliers: (eventServiceData.min_suppliers !== undefined && eventServiceData.min_suppliers !== null)
           ? eventServiceData.min_suppliers
           : (service?.default_min_suppliers || 0)
@@ -82,8 +89,10 @@ export default function SupplierAssignmentDialog({
     try {
       const added=newAssignmentRecipients(eventServiceData.supplier_ids,editingService.supplierIds,
         eventServiceData.supplier_statuses,editingService.supplierStatuses);
+      const arrival=changedArrivalFields(eventServiceData,editingService);
       await base44.entities.EventService.update(editingService.eventServiceId,
         withLegacySupplierReplyRevisions(eventServiceData,{
+          ...arrival,
           supplier_ids: JSON.stringify(editingService.supplierIds),
           supplier_statuses: JSON.stringify(editingService.supplierStatuses),
           supplier_notes: JSON.stringify(editingService.supplierNotes),
@@ -93,6 +102,8 @@ export default function SupplierAssignmentDialog({
       await verifyAndRefreshAssignment(editingService.eventServiceId,added,eventServiceData.event_id);
       queryClient.invalidateQueries({ queryKey: ['eventServices'] });
       
+      const change=arrivalChangeForSuppliers(eventServiceData,{...arrival,supplier_ids:editingService.supplierIds},editingService.serviceName);
+      if (change) { setArrivalChange(change); return; }
       if (onSaved) onSaved();
       onClose();
     } catch (error) {
@@ -199,6 +210,12 @@ export default function SupplierAssignmentDialog({
 
   if (!editingService) return null;
 
+  // The save already succeeded; only the message to the suppliers is open.
+  if (arrivalChange) {
+    const finish = () => { setArrivalChange(null); onSaved?.(); onClose(); };
+    return <SupplierArrivalTimeChangeDialog open={true} {...arrivalChange} onOpenChange={open => { if (!open) finish(); }} onResolved={finish} />;
+  }
+
   return (
     <>
       <Dialog open={isOpen} onOpenChange={onClose}>
@@ -210,26 +227,7 @@ export default function SupplierAssignmentDialog({
               <div className="text-sm text-gray-700"><span className="font-semibold">{uiTranslate("שירות:")}</span> {editingService.serviceName}</div>
             </div>
             
-            <div className="space-y-2">
-              <Label>{uiTranslate("שיבוצים נדרשים")}</Label>
-              <Select value={String(editingService.minSuppliers || 0)} onValueChange={(v) => setEditingService(p => ({ ...p, minSuppliers: v }))}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => (
-                    <SelectItem key={n} value={String(n)}>{n}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            
-            <div className="space-y-2">
-              <Label>{uiTranslate("הערות לשירות")}</Label>
-              <Textarea 
-                value={editingService.serviceNotes} 
-                onChange={(e) => setEditingService(p => ({ ...p, serviceNotes: e.target.value }))} 
-                className="resize-none" 
-              />
-            </div>
+            <AssignmentServiceFields value={editingService} onChange={patch => setEditingService(p => ({ ...p, ...patch }))} eventTime={eventTime} eventLocation={eventLocation} />
             
             <div className="border-t pt-4">
               <Label className="font-semibold mb-3 block">{uiTranslate("שיבוץ ספקים")}</Label>

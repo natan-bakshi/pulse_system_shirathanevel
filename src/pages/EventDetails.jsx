@@ -28,6 +28,7 @@ const ClearingPaymentDialog = React.lazy(() => import('../components/billing/Cle
 // דיאלוג הפקת מסמך לתשלום ידני - נטען רק כשנפתח בפועל.
 const PaymentDocumentDialog = React.lazy(() => import('../components/event-details/PaymentDocumentDialog'));
 import { useEventCancellation } from '@/components/events/useEventCancellation';
+import { arrivalChangeForSuppliers, defaultServiceLocation } from '@/lib/serviceArrival';
 import { deleteEventService } from '@/lib/deleteEventService';
 import { useQuoteShare } from '../components/event-details/useQuoteShare';
 import { useEventExport } from '../components/event-details/useEventExport';
@@ -41,7 +42,7 @@ function getLocalOverrides(localService, serverService) {
   const overrides = {};
   // Preserve local transport/text fields if they differ from server
   const fieldsToPreserve = [
-    'pickup_point', 'standing_time', 'supplier_arrival_time', 'on_site_contact_details',
+    'pickup_point', 'standing_time', 'supplier_arrival_time', 'supplier_location', 'on_site_contact_details',
     'service_name', 'service_description', 'client_notes', 'notes'
   ];
   for (const field of fieldsToPreserve) {
@@ -192,8 +193,8 @@ function EventDetailsBody() {
   const [editingServiceField, setEditingServiceField] = useState(null);
   const [savingServiceField, setSavingServiceField] = useState(null);
 
-  // Dialog state for supplier_arrival_time changes on a specific EventService
-  const [arrivalTimeChangeDialog, setArrivalTimeChangeDialog] = useState(null); // { eventServiceId, serviceName, oldArrivalTime, newArrivalTime } | null
+  // Dialog state for a changed supplier time or location on a specific EventService
+  const [arrivalTimeChangeDialog, setArrivalTimeChangeDialog] = useState(null); // arrivalChangeForSuppliers() | null
 
   // Debouncing effects for search terms
   useEffect(() => { const t = setTimeout(() => setDebouncedSupplierSearch(supplierSearchTerm), 300); return () => clearTimeout(t); }, [supplierSearchTerm]);
@@ -561,6 +562,7 @@ function EventDetailsBody() {
         quantity: 1,
         includes_vat: newServiceRecord.default_includes_vat || false,
         service_description: newServiceRecord.service_description || '',
+        ...defaultServiceLocation(newServiceRecord),
         min_suppliers: newServiceRecord.default_min_suppliers || 0,
         order_index: (eventServices.length + 1) * 10
       };
@@ -1084,33 +1086,11 @@ function EventDetailsBody() {
         updateData[field] = parseInt(value) || 0;
       }
 
-      // For supplier_arrival_time changes: if value really changed AND the service has assigned
-      // suppliers, capture the previous value so we can prompt the admin AFTER saving.
-      let arrivalTimeChangeContext = null;
-      if (field === 'supplier_arrival_time' && isAdmin) {
-        const currentService = eventServices.find(s => s.id === serviceId);
-        if (currentService) {
-          const oldVal = (currentService.supplier_arrival_time || '').trim();
-          const newVal = (value || '').trim();
-          if (oldVal !== newVal) {
-            let supplierIds = [];
-            try {
-              supplierIds = typeof currentService.supplier_ids === 'string'
-                ? JSON.parse(currentService.supplier_ids || '[]')
-                : (Array.isArray(currentService.supplier_ids) ? currentService.supplier_ids : []);
-            } catch (e) { supplierIds = []; }
-            if (Array.isArray(supplierIds) && supplierIds.length > 0) {
-              const svcDetails = allServices.find(s => s.id === currentService.service_id);
-              arrivalTimeChangeContext = {
-                eventServiceId: serviceId,
-                serviceName: currentService.service_name || svcDetails?.service_name || 'שירות',
-                oldArrivalTime: oldVal,
-                newArrivalTime: newVal
-              };
-            }
-          }
-        }
-      }
+      // Assigned suppliers already know the old time and place, so the admin
+      // decides what they are told, after the save succeeded.
+      const currentService = isAdmin && eventServices.find(s => s.id === serviceId);
+      const arrivalChange = currentService && arrivalChangeForSuppliers(currentService, updateData,
+        currentService.service_name || allServices.find(s => s.id === currentService.service_id)?.service_name || 'שירות');
 
       await base44.entities.EventService.update(serviceId, updateData);
       if (field === 'min_suppliers') await refreshEventStatus(eventId);
@@ -1130,10 +1110,7 @@ function EventDetailsBody() {
       
       setEditingServiceField(null);
 
-      // Open the supplier arrival time decision dialog AFTER the save succeeded.
-      if (arrivalTimeChangeContext) {
-        setArrivalTimeChangeDialog(arrivalTimeChangeContext);
-      }
+      if (arrivalChange) setArrivalTimeChangeDialog(arrivalChange);
     } catch (error) {
       console.error(`Failed to update ${field}:`, error);
       alert(`שגיאה בעדכון ${field}`);
@@ -1392,6 +1369,7 @@ function EventDetailsBody() {
           quantity: 1,
           includes_vat: serviceDetails?.default_includes_vat || false,
           service_description: serviceDetails?.service_description || '',
+          ...defaultServiceLocation(serviceDetails),
           order_index: packageBaseOrderIndex + startMinorIndex + i
         };
 
@@ -1482,6 +1460,7 @@ function EventDetailsBody() {
             quantity: 1,
             includes_vat: serviceDetails?.default_includes_vat || false,
             service_description: serviceDetails?.service_description || '',
+          ...defaultServiceLocation(serviceDetails),
             min_suppliers: serviceDetails?.default_min_suppliers || 0,
             ...serviceUpdateData
           });
@@ -1777,6 +1756,7 @@ function EventDetailsBody() {
           quantity: 1,
           includes_vat: serviceDetails?.default_includes_vat || false,
           service_description: serviceDetails?.service_description || '',
+          ...defaultServiceLocation(serviceDetails),
           order_index: serviceDetails?.default_order_index !== undefined ? serviceDetails.default_order_index : (maxOrderIndex + i + 1),
           is_external: addServiceAsExternal || false
         });
@@ -1838,6 +1818,7 @@ function EventDetailsBody() {
           quantity: 1,
           includes_vat: serviceDetails?.default_includes_vat || false,
           service_description: serviceDetails?.service_description || '',
+          ...defaultServiceLocation(serviceDetails),
           order_index: serviceDetails?.default_order_index !== undefined ? serviceDetails.default_order_index : (newPackageBaseOrderIndex + i)
         });
       }
@@ -2047,6 +2028,7 @@ function EventDetailsBody() {
                     quantity: 1,
                     includes_vat: false,
                     service_description: serviceDetails.service_description || '',
+                    ...defaultServiceLocation(serviceDetails),
                     parent_package_event_service_id: parentId,
                     is_package_main_item: false,
                     order_index: (mainPackageItem?.order_index || 0) + 1 // Add nicely after package

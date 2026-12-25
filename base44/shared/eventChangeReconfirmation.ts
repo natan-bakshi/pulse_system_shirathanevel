@@ -1,4 +1,5 @@
 import {readAssignmentIntents,ASSIGNMENT_INTENT_MODE} from './assignmentIntent.ts';
+import {ownServiceLocation} from './supplierLocation.ts';
 import {assignmentTransitionWhatsAppKey} from './assignmentTransitionWhatsApp.ts';
 
 // Server-owned proof that an administrator chose "notify and re-confirm" in
@@ -98,6 +99,19 @@ export function eligibleEventChangeReconfirmation(service:any,sourceType:string,
   return !!map&&!Array.isArray(map)&&map[supplierId]==='pending';
  }catch{return false;}
 }
+// Fingerprint: [arrival time, event date, event time] plus the service's own
+// location when it has one. Older three-part markers stay valid until a
+// location is set.
+export function arrivalFingerprint(service:any,event:any):string{
+ const location=ownServiceLocation(service);
+ return JSON.stringify([service?.supplier_arrival_time||'',event?.event_date||'',
+  event?.event_time||'',...(location?[location]:[])]);
+}
+function arrivalStillMatches(service:any,parts:string[]):boolean{
+ return [3,4].includes(parts.length)&&
+  String(service?.supplier_arrival_time||'')===parts[0]&&
+  ownServiceLocation(service)===(parts[3]||'');
+}
 export function eventChangeSourceType(kind:Kind):string{return SOURCES[kind];}
 // Distinguish the existing arrival cancellation messages from an actionable
 // change notice BEFORE worker preparation. Never arm buttons for cancellation.
@@ -136,10 +150,11 @@ export async function checkEventChangeButtonCandidate(service:any,job:any){
    eventDate:parts[2],eventTime:parts[3],
    ...(parts.length===5?{changeFingerprint:parts[4]}:{})};
  }else{
-  if(parts.length!==3||String(service.supplier_arrival_time||'')!==parts[0])
+  if(!arrivalStillMatches(service,parts))
    return refused('reconfirmation_arrival_changed');
   identity={...identity,supplierArrivalTime:parts[0],
-   eventDate:parts[1],eventTime:parts[2]};
+   eventDate:parts[1],eventTime:parts[2],
+   ...(parts.length===4?{supplierLocation:parts[3]}:{})};
  }
  if(job.idempotency_key!==await assignmentTransitionWhatsAppKey(identity))
   return refused('reconfirmation_business_key_mismatch');
@@ -165,7 +180,7 @@ export function reconfirmationMatchesEvent(service:any,event:any,requireResolved
   }
   return true;
  }
- return p.length===3&&service.supplier_arrival_time===p[0]&&
+ return arrivalStillMatches(service,p)&&
   event.event_date===p[1]&&((event.event_time||'')===p[2]||
    // Arrival notices show the explicit supplier time instead of the general start.
    (inbound&&typeof p[0]==='string'&&p[0].trim().length>0));

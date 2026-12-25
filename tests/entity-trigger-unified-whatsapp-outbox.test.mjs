@@ -1,3 +1,4 @@
+import * as supplierLocation from '../base44/shared/supplierLocation.ts';
 import * as supplierCancellation from '../base44/shared/supplierCancellation.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -98,6 +99,7 @@ function loadTrigger({now='2026-10-19T20:30:00Z',reply,statusCode='',sendError=n
      if(path.endsWith('entityTriggerWhatsApp.ts'))return {entityTriggerWhatsAppContext:arg=>entityTriggerWhatsAppContext(arg,new Date(now))};
      if(path.endsWith('whatsappReceipt.ts'))return {isWhatsAppEnqueueConfirmed};
      if(path.endsWith('greenButtonQaFixture.ts'))return {isGreenButtonQaFixtureEventPayload,isGreenButtonQaFixtureServicePayload};
+     if(path.endsWith('shared/supplierLocation.ts'))return supplierLocation;
      throw Error('Unexpected import '+path);
    }
  });

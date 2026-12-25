@@ -1,10 +1,11 @@
+import * as supplierLocation from '../base44/shared/supplierLocation.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import esbuild from 'esbuild';
 import {assignmentTransitionWhatsAppKey} from '../base44/shared/assignmentTransitionWhatsApp.ts';
-import {planEventChangeReconfirmation,closeSupersededAssignmentIntents}
+import {arrivalFingerprint,planEventChangeReconfirmation,closeSupersededAssignmentIntents}
  from '../base44/shared/eventChangeReconfirmation.ts';
 import {parseSupplierEventChange,supplierEventAffectedService,eventChangeFingerprint,eventInformationNoticeKey}
  from '../base44/shared/supplierEventChange.ts';
@@ -58,7 +59,7 @@ function testHarness(functionName,{mode='notify',failureSupplier='supplier-b',ac
      sideEffects.push('notification');return {ok:true};
    }};
    if(name.endsWith('eventChangeReconfirmation.ts'))return {
-    planEventChangeReconfirmation,closeSupersededAssignmentIntents
+    arrivalFingerprint,planEventChangeReconfirmation,closeSupersededAssignmentIntents
    };
    if(name.endsWith('supplierEventChange.ts'))return {
     parseSupplierEventChange,supplierEventAffectedService,eventChangeFingerprint,eventInformationNoticeKey
@@ -78,6 +79,7 @@ function testHarness(functionName,{mode='notify',failureSupplier='supplier-b',ac
       return {status:'queued',jobId:'job-'+identity.supplierId,deduplicated:exists};
     }
    };
+   if(name.endsWith('shared/supplierLocation.ts'))return supplierLocation;
    throw Error('Unexpected import '+name);
   }
  });

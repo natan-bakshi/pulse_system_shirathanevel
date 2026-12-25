@@ -56,7 +56,7 @@ test('event link authenticates supplier email + current event assignment before 
   whatsappNumber:'972501234567'
  }]);
  assert.deepEqual(allowed.services,[{
-  serviceName:'צילום',serviceDescription:'',arrivalTime:'10:30',
+  serviceName:'צילום',serviceDescription:'',arrivalTime:'10:30',arrivalLocation:'',
   standingTime:'',meetingLocation:'',pickupPoints:[],supplierNote:'',status:'pending'
  }]);
  for(const secret of ['all_inclusive_price','total_price','billing_customer_id',

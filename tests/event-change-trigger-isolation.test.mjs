@@ -1,3 +1,4 @@
+import * as supplierLocation from '../base44/shared/supplierLocation.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -50,6 +51,7 @@ async function run({approvedChange}){
     createNotificationCore:async(_client,input)=>{pushes.push(input);return {};}
    };
    if(path.endsWith('eventChangeReconfirmation.ts'))return {isEventChangeStatusReset};
+   if(path.endsWith('shared/supplierLocation.ts'))return supplierLocation;
    throw Error('Unexpected import '+path);
   }});
  const result=await handler({json:async()=>({event:{type:'update',entity_id:SID},

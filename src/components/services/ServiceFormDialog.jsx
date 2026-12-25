@@ -14,8 +14,8 @@ import {Label} from '@/components/ui/label';
 import {Switch} from '@/components/ui/switch';
 import {Select,SelectContent,SelectItem,SelectTrigger,SelectValue} from '@/components/ui/select';
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogFooter} from '@/components/ui/dialog';
-import {Tooltip,TooltipContent,TooltipProvider,TooltipTrigger} from '@/components/ui/tooltip';
-import {HelpCircle,Loader2} from 'lucide-react';
+import {FieldGrid,FieldTile,LocationTile,tileControl} from '@/components/services/ServiceFields';
+import {Loader2} from 'lucide-react';
 import ReactQuill from 'react-quill';
 import 'react-quill/dist/quill.snow.css';
 import {useLanguage} from '@/i18n/LanguageProvider';
@@ -36,6 +36,7 @@ function ServiceFormDialogBody({editingService=null,services=[],onOpenChange,onS
     category: editingService?.category || '',
     default_includes_vat: editingService?.default_includes_vat || false,
     default_min_suppliers: editingService?.default_min_suppliers || 0,
+    default_supplier_location: editingService?.default_supplier_location || '',
     admin_notes: editingService?.admin_notes || ''
   }));
   const [isSaving,setIsSaving]=useState(false);
@@ -117,7 +118,7 @@ function ServiceFormDialogBody({editingService=null,services=[],onOpenChange,onS
     setIsSaving(true);setSaveError('');setEnglishError('');
     let record;
     try{
-      const dataToSave={...formData,service_name:formData.service_name.trim(),base_price:parseFloat(formData.base_price)||0};
+      const dataToSave={...formData,service_name:formData.service_name.trim(),default_supplier_location:formData.default_supplier_location.trim(),base_price:parseFloat(formData.base_price)||0};
       if(savedRecordRef.current?.id){
         const previous=savedRecordRef.current;
         const result=await base44.entities.Service.update(previous.id,dataToSave);
@@ -201,15 +202,32 @@ function ServiceFormDialogBody({editingService=null,services=[],onOpenChange,onS
               source={formData} existing={englishRecord?.fields}
               values={englishValues} touched={englishTouched} onChange={changeEnglish}/>
             {englishError&&<p role="alert" className="text-sm text-red-700">{englishError}</p>}
-            <div>
-              <Label>{t("מחיר בסיס")}</Label>
-              <Input 
-                type="number" 
-                placeholder={t("מחיר בסיס")} 
-                value={formData.base_price} 
-                onChange={e => setFormData({ ...formData, base_price: e.target.value })} 
-              />
-            </div>
+            <FieldGrid min="7.5rem">
+              <FieldTile label={t("מחיר בסיס")} htmlFor="service-base-price">
+                <Input id="service-base-price" type="number" inputMode="decimal" placeholder={t("מחיר בסיס")} value={formData.base_price}
+                  onChange={e => setFormData({ ...formData, base_price: e.target.value })} className={tileControl} />
+              </FieldTile>
+              <FieldTile label={t("המחיר כולל מע\"מ")} htmlFor="default_includes_vat">
+                <div className="flex h-9 items-center gap-2 px-2">
+                  <Switch dir="ltr" id="default_includes_vat" checked={formData.default_includes_vat}
+                    onCheckedChange={checked => setFormData({ ...formData, default_includes_vat: checked })} />
+                  <span className="text-xs text-gray-700">{formData.default_includes_vat ? t("כולל") : t("לא כולל")}</span>
+                </div>
+              </FieldTile>
+              <FieldTile label={t("שיבוצים נדרשים")} htmlFor="service-min-suppliers" tone="supplier"
+                help={t("מספר הספקים המינימלי שצריך לשבץ לשירות זה כדי שהאירוע ייחשב \"תפור\" (ברירת מחדל)")}>
+                <Select value={String(formData.default_min_suppliers || 0)}
+                  onValueChange={value => setFormData({ ...formData, default_min_suppliers: parseInt(value) })}>
+                  <SelectTrigger id="service-min-suppliers" className={tileControl}><SelectValue placeholder="0" /></SelectTrigger>
+                  <SelectContent>
+                    {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(num => <SelectItem key={num} value={String(num)}>{String(num)}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </FieldTile>
+            </FieldGrid>
+            <LocationTile id="service-default-location" label={t("מיקום התייצבות ברירת מחדל")} value={formData.default_supplier_location}
+              placeholder={t("ריק = מיקום האירוע")} onChange={value => setFormData({ ...formData, default_supplier_location: value })}
+              help={t("ייכנס אוטומטית לשירות בכל אירוע שאליו הוא יתווסף מעכשיו. אפשר לשנות אותו בכל אירוע בנפרד.")} />
             <SupplierCategorySelector
               label={uiTranslate("קטגוריה")}
               multiple={false}
@@ -222,44 +240,6 @@ function ServiceFormDialogBody({editingService=null,services=[],onOpenChange,onS
               selectedCategories={formData.category ? [formData.category] : []}
               onChange={categories=>setFormData(prev=>({...prev,category:categories[0]||''}))}
             />
-            
-            <div>
-              <div className="flex items-center gap-1 mb-1">
-                <Label>{t("מספר ספקים מינימלי (ברירת מחדל)")}</Label>
-                <TooltipProvider>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <HelpCircle className="h-3 w-3 text-gray-400 cursor-help" />
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      <p>{t("מספר הספקים המינימלי שצריך לשבץ לשירות זה כדי שהאירוע ייחשב \"תפור\" (ברירת מחדל)")}</p>
-                    </TooltipContent>
-                  </Tooltip>
-                </TooltipProvider>
-              </div>
-              <Select
-                value={String(formData.default_min_suppliers)}
-                onValueChange={(value) => setFormData({ ...formData, default_min_suppliers: parseInt(value) })}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="0" />
-                </SelectTrigger>
-                <SelectContent>
-                  {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(num => (
-                    <SelectItem key={num} value={String(num)}>{num}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="flex items-center space-x-2 space-x-reverse">
-              <Switch
-                id="default_includes_vat"
-                checked={formData.default_includes_vat}
-                onCheckedChange={(checked) => setFormData({ ...formData, default_includes_vat: checked })}
-              />
-              <Label htmlFor="default_includes_vat">{t("ברירת מחדל: המחיר כולל מע\"מ")}</Label>
-            </div>
             <div>
               <Label>{t("הערות מנהל (פנימי)")}</Label>
               <Textarea 

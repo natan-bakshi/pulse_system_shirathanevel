@@ -1,3 +1,4 @@
+import * as supplierLocation from '../base44/shared/supplierLocation.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -174,6 +175,7 @@ test('dashboard endpoint dispatches only committed supplier rejection, including
      return {failures:0};
     }
    };
+   if(name.endsWith('shared/supplierLocation.ts'))return supplierLocation;
    throw Error('Unexpected import '+name);
   }
  });
@@ -228,6 +230,7 @@ test('legacy EventService workflow never mistakes historical supplier-decline fl
    if(name.endsWith('eventChangeReconfirmation.ts'))return {
     isEventChangeStatusReset:()=>false
    };
+   if(name.endsWith('shared/supplierLocation.ts'))return supplierLocation;
    throw Error('Unexpected import '+name);
   }
  });

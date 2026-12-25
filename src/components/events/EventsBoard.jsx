@@ -11,7 +11,6 @@ import { format, startOfMonth, endOfMonth, isBefore, startOfDay } from 'date-fns
 import { he } from 'date-fns/locale';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Switch } from '@/components/ui/switch';
@@ -24,6 +23,9 @@ import SupplierFormDialog from '@/components/suppliers/SupplierFormDialog';
 import SupplierContactCard from '@/components/suppliers/SupplierContactCard';
 import { prioritizeSuppliers } from '@/lib/supplierPrioritization';
 import { getEventDisplayName } from '@/lib/eventDisplayName';
+import AssignmentServiceFields from '@/components/services/AssignmentServiceFields';
+import SupplierArrivalTimeChangeDialog from '@/components/event-details/SupplierArrivalTimeChangeDialog';
+import { arrivalChangeForSuppliers, changedArrivalFields } from '@/lib/serviceArrival';
 import {useLanguage} from '@/i18n/LanguageProvider';
 
 
@@ -34,6 +36,7 @@ export default function EventsBoard() {
     const [collapsedMonths, setCollapsedMonths] = useState({});
     const [editingAssignment, setEditingAssignment] = useState(null);
     const [editingService, setEditingService] = useState(null);
+    const [arrivalChange, setArrivalChange] = useState(null);
     const [isSaving, setIsSaving] = useState(false);
     const savingServiceRef = React.useRef(false);
     const assignmentStatusSaveRef = React.useRef(false);
@@ -439,6 +442,7 @@ export default function EventsBoard() {
 
         setEditingService({
             eventServiceId: eventServiceData.id,
+            eventId: eventServiceData.event_id,
             eventName,
             serviceName: service?.service_name || 'שירות לא ידוע',
             category,
@@ -447,6 +451,9 @@ export default function EventsBoard() {
             supplierNotes,
             declinedSuppliers,
             serviceNotes: eventServiceData.client_notes || '',
+            arrivalTime: eventServiceData.supplier_arrival_time || '',
+            location: eventServiceData.supplier_location || '',
+            defaultLocation: service?.default_supplier_location || '',
             units: units,
             minSuppliers: (eventServiceData.min_suppliers !== undefined && eventServiceData.min_suppliers !== null)
                 ? eventServiceData.min_suppliers
@@ -454,6 +461,8 @@ export default function EventsBoard() {
         });
         setActiveTab('assignment');
     }, [allServices]);
+
+    const editedEvent = editingService && events.find(e => e.id === editingService.eventId);
 
     const handleSaveService = useCallback(async () => {
         if (!editingService || savingServiceRef.current) return;
@@ -470,8 +479,10 @@ export default function EventsBoard() {
 
             const added=newAssignmentRecipients(currentEventService.supplier_ids,editingService.supplierIds,
                 currentEventService.supplier_statuses,editingService.supplierStatuses);
+            const arrival=changedArrivalFields(currentEventService,editingService);
             await base44.entities.EventService.update(editingService.eventServiceId,
               withLegacySupplierReplyRevisions(currentEventService,{
+                ...arrival,
                 supplier_ids: JSON.stringify(editingService.supplierIds),
                 supplier_statuses: JSON.stringify(editingService.supplierStatuses),
                 supplier_notes: JSON.stringify(editingService.supplierNotes),
@@ -482,6 +493,7 @@ export default function EventsBoard() {
                 min_suppliers: parseInt(editingService.minSuppliers) || 0
               }));
             await verifyAndRefreshAssignment(editingService.eventServiceId,added,currentEventService.event_id);
+            setArrivalChange(arrivalChangeForSuppliers(currentEventService,{...arrival,supplier_ids:editingService.supplierIds},editingService.serviceName));
             queryClient.invalidateQueries({ queryKey: ['eventServices'] });
             setEditingService(null);
         } catch (error) {
@@ -843,6 +855,10 @@ export default function EventsBoard() {
                 suppliers={suppliers} onSaved={handleSupplierCreated}/>
             <SupplierContactCard supplier={contactSupplier} suppliers={suppliers} onClose={() => setContactSupplier(null)}/>
 
+            {arrivalChange && <SupplierArrivalTimeChangeDialog open={true} {...arrivalChange}
+                onOpenChange={open => { if (!open) setArrivalChange(null); }}
+                onResolved={() => { setArrivalChange(null); queryClient.invalidateQueries({ queryKey: ['eventServices'] }); }}/>}
+
             {editingService && (
     <Dialog open={!!editingService} onOpenChange={() => setEditingService(null)}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
@@ -857,8 +873,7 @@ export default function EventsBoard() {
                 {activeTab === 'assignment' ? (
                     <>
                         <div className="space-y-2 bg-gray-50 p-3 rounded-lg"><div className="text-sm text-gray-700"><span className="font-semibold">{uiTranslate("אירוע:")}</span> {editingService.eventName}</div><div className="text-sm text-gray-700"><span className="font-semibold">{uiTranslate("שירות:")}</span> {editingService.serviceName}</div></div>
-                        <div className="space-y-2"><Label>{uiTranslate("שיבוצים נדרשים")}</Label><Select value={String(editingService.minSuppliers || 0)} onValueChange={(v) => setEditingService(p => ({ ...p, minSuppliers: v }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => (<SelectItem key={n} value={String(n)}>{n}</SelectItem>))}</SelectContent></Select></div>
-                        <div className="space-y-2"><Label>{uiTranslate("הערות לשירות")}</Label><Textarea value={editingService.serviceNotes} onChange={(e) => setEditingService(p => ({ ...p, serviceNotes: e.target.value }))} className="resize-none" /></div>
+                        <AssignmentServiceFields value={editingService} onChange={patch => setEditingService(p => ({ ...p, ...patch }))} eventTime={editedEvent?.event_time} eventLocation={editedEvent?.location} />
                         <div className="border-t pt-4">
                             <Label className="font-semibold mb-3 block">{uiTranslate("שיבוץ ספקים")}</Label>
                             

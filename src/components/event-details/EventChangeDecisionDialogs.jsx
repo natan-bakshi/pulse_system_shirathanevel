@@ -28,8 +28,9 @@ export default function EventChangeDecisionDialogs({
           onOpenChange={(v) => { if (!v) setArrivalTimeChangeDialog(null); }}
           eventServiceId={arrivalTimeChangeDialog.eventServiceId}
           serviceName={arrivalTimeChangeDialog.serviceName}
-          oldArrivalTime={arrivalTimeChangeDialog.oldArrivalTime}
-          newArrivalTime={arrivalTimeChangeDialog.newArrivalTime}
+          kind={arrivalTimeChangeDialog.kind}
+          oldValue={arrivalTimeChangeDialog.oldValue}
+          newValue={arrivalTimeChangeDialog.newValue}
           onResolved={() => {
             setArrivalTimeChangeDialog(null);
             loadEventData();
