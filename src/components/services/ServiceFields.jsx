@@ -71,7 +71,7 @@ export function TimeTile({id,value,onChange,onBlur,saving}) {
   const {t}=useLanguage();
   return <FieldTile label={t('שעת התייצבות')} htmlFor={id} tone="supplier" saving={saving}
     help={t('אופציונלי. אם הוגדרה - היא תופיע לספק במקום שעת האירוע (ביומן, התראות, הודעות וממשק). אם תישאר ריקה - הספק יראה את שעת האירוע הרגילה.')}>
-    <Input id={id} type="time" value={value||''} onChange={e=>onChange(e.target.value)} onBlur={onBlur} disabled={saving} className={tileControl}/>
+    <Input id={id} type="time" value={value||''} onChange={e=>onChange(e.target.value)} onBlur={onBlur} disabled={saving} className={`${tileControl} max-md:[&::-webkit-calendar-picker-indicator]:hidden`}/>
   </FieldTile>;
 }
 
