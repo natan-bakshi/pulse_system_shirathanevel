@@ -112,6 +112,13 @@
       },
       "description": "EventService IDs stamped by a trusted producer: the text may quote this supplier's original assignment message"
     },
+    "quote_message_keys": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Business keys of earlier messages in the same chat that this text may quote; the newest one decides"
+    },
     "status": {
       "type": "string",
       "enum": [

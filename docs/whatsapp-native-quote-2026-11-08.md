@@ -41,4 +41,13 @@
 
 **הקישור שצורף (waba 7.1.2.32)** מתעד את מוצר WhatsApp Business API של Green. החשבון שלנו הוא חשבון Green רגיל, שבו SendMessage כבר תומך ב־quotedMessageId, ולכן אין צורך בשדרוג.
 
-**TEST:** `tests/whatsapp-assignment-message-quote.test.mjs`. **PROD:** לא פורסם. **USER:** לא נבדק בטלפון.
+**TEST:** `tests/whatsapp-assignment-message-quote.test.mjs`. **PROD:** פורסם 26.12.2026 18:05 שעון ישראל, checkpoint `6b2fe5cddd5a334563f13059`, commit `f146c9a5`. **USER:** לא נבדק בטלפון.
+
+## WA-I09c — ארבעה ציטוטים נוספים (26.12.2026, אושרו לבנייה)
+- תזכורת "טרם אישרת" (scheduled_notification) מצטטת את הודעת השיבוץ.
+- התשובה האוטומטית אחרי לחיצה על אישור או דחייה מצטטת את ההודעה שבה לחצו.
+- תזכורת מועד תשלום ללקוח מצטטת את העותק החתום של ההסכם, ואם אין כזה, את ההזמנה לחתימה.
+- אישור תשלום מצטט את הודעת קישור התשלום, אם היא נשלחה לאותו מספר.
+
+**CODE:** שדה נוסף ב־WhatsAppOutbox, `quote_message_keys`: עד שלושה מפתחות עסקיים של ההודעות שמותר לצטט. החדשה ביותר קובעת. כל שאר הבדיקות זהות ל־WA-I09b. הקוד הזמני `quote_button_test` הוסר.
+**TEST:** `tests/whatsapp-assignment-message-quote.test.mjs`. **PROD:** לא פורסם.
