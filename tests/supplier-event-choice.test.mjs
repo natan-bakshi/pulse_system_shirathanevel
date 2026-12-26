@@ -200,6 +200,7 @@ test('notify without reset creates exactly one update and keeps approved status'
   const job=f.recorded.messages[0];
   assert.equal(job.sourceType,'event_update');
   assert.match(job.idempotencyKey,/^supplier-event-info-v1:[0-9a-f]{64}$/);
+  assert.deepEqual([...job.quoteServiceIds],[SERVICE_ID]);
   assert.equal(job.eventServiceId,SERVICE_ID);
   assert.equal(job.supplierId,SUPPLIER_ID);
   assert.equal(f.event.date_change_pending_action,false);

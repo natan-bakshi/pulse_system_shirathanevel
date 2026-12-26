@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import {enqueueWhatsApp} from '../base44/shared/whatsappOutbox.ts';
 import {enqueueAssignmentTransitionWhatsApp} from '../base44/shared/assignmentTransitionWhatsApp.ts';
 import {sendClientMessage} from '../base44/shared/clientBillingMessages.ts';
+import {drainWhatsAppOutbox} from '../base44/shared/whatsappQueueWorker.ts';
+import {quoteFormatProbe} from '../base44/shared/quoteFormatProbe.ts';
 import {sendWhatsAppTransport} from '../base44/shared/whatsappSend.ts';
 
 const account='9903183013',chat='972501234567@c.us',group='120363000000000000@g.us';
@@ -108,6 +110,66 @@ test('a payment receipt is stamped with its own payment link message',async()=>{
  const row=await enqueued(c=>sendClientMessage(c,{phone:'0501234567',email:'',subject:'',body:'x',businessName:'',
   idempotencyKey:'payment-receipt:p1',quoteMessageKeys:['payment-link:p1',7]}));
  assert.deepEqual(row.quote_message_keys,['payment-link:p1']);
+});
+// Runs the real queue worker over one stored event update.
+async function drain(service,patch={}){
+ const {Deno:oldDeno,fetch:oldFetch,Date:OldDate}=globalThis;
+ const calls=[],fixed=OldDate.parse('2026-12-22T10:00:00Z');
+ const same=(a,b)=>(a||'')===(b||'');
+ const hit=(row,q)=>Object.entries(q).every(([k,v])=>v&&typeof v==='object'
+  ?(v.$in?v.$in.includes(row[k]):true):same(row[k],v));
+ const job={...reminder,source_type:'event_update',source_id:'event-1',event_service_id:serviceId,
+  requested_provider:'green',attempt_count:0,available_at:'2026-12-22T09:00:00Z',
+  created_date:'2026-12-22T09:00:00Z',...patch};
+ const control={id:'c1',control_key:'global',enabled:true,paused:false,green_interval_ms:3000};
+ const store=rows=>({
+  get:async id=>structuredClone(rows.find(r=>r.id===id)),
+  filter:async q=>structuredClone(rows.filter(r=>hit(r,q))),
+  updateMany:async(q,u)=>{const found=rows.filter(r=>hit(r,q));
+   for(const r of found)Object.assign(r,u.$set);return {updated:found.length};},
+  update:async(id,u)=>Object.assign(rows.find(r=>r.id===id),u)
+ });
+ try{
+  globalThis.Date=class extends OldDate{
+   constructor(...a){super(...(a.length?a:[fixed]));}
+   static now(){return fixed;}
+  };
+  globalThis.Deno={env:{get:name=>({GREEN_API_INSTANCE_ID:account,GREEN_API_TOKEN:'mock'})[name]??''}};
+  globalThis.fetch=async(url,options)=>{
+   const method=String(url).split('/').at(-2);calls.push({method,body:JSON.parse(options.body)});
+   return Response.json(method==='getMessage'?journal:{idMessage:'3EB0SENTNEW123456789'});
+  };
+  const client={asServiceRole:{entities:{WhatsAppOutbox:store([job,origin]),
+   WhatsAppQueueControl:store([control]),EventService:store([service])}}};
+  await drainWhatsAppOutbox(client,{initialControl:{...control}});
+  return {job,calls};
+ }finally{Object.assign(globalThis,{Deno:oldDeno,fetch:oldFetch,Date:OldDate});}
+}
+const assigned={id:serviceId,event_id:'event-1',is_external:false,supplier_ids:JSON.stringify([supplier])};
+test('an event update goes out once as text that quotes the assignment, without a button',async()=>{
+ const {job,calls}=await drain(assigned);
+ assert.deepEqual(calls.map(c=>c.method),['getMessage','sendMessage']);
+ assert.equal(calls[1].body.quotedMessageId,receipt);
+ assert.equal(job.status,'accepted');
+});
+test('an event update never reaches a removed supplier, and old unstamped jobs still need their button',async()=>{
+ const removed=await drain({...assigned,supplier_ids:'[]'});
+ assert.deepEqual([removed.job.status,removed.calls.length],['failed',0]);
+ const old=await drain(assigned,{quote_event_service_ids:[]});
+ assert.deepEqual([old.job.status,old.calls.length],['failed',0]);
+});
+test('the temporary format probe reaches only the owner phone and always carries the quote',async()=>{
+ const base={client:{asServiceRole:{entities:{User:{filter:async()=>[{role:'admin',phone:'0501234567'}]},
+  WhatsAppOutbox:{filter:async()=>[{...origin,idempotency_key:'origin-key-1'}]}}}},
+  provider:'green',chatId:chat,text:'x',senderAccountId:account,
+  toChatId:()=>chat,getGreenMessage:async()=>journal};
+ const job=source_id=>({...reminder,source_id,quote_message_keys:['origin-key-1']});
+ for(const [id,method] of [['reply_buttons','sendInteractiveButtonsReply'],['mixed_buttons','sendInteractiveButtons'],['poll','sendPoll']]){
+  const r=await quoteFormatProbe({...base,job:job(id)});
+  assert.deepEqual([r.method,r.body.quotedMessageId,r.body.chatId],[method,receipt,chat]);
+ }
+ assert.equal(await quoteFormatProbe({...base,job:job('poll'),toChatId:()=>'972509999999@c.us'}),null);
+ assert.equal(await quoteFormatProbe({...base,job:job('poll'),getGreenMessage:async()=>null}),null);
 });
 test('change notices keep their signed buttons and are not stamped, cancellations are',async()=>{
  const identity={eventId:'event-1',eventServiceId:serviceId,supplierId:supplier,templateId:'template-1'};

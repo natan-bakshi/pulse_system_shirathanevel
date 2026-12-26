@@ -1,11 +1,11 @@
 // Native WhatsApp quote of an earlier message inside a plain-text notice.
 // A trusted producer stamps at enqueue either the EventService ids (quote the
 // supplier's assignment message) or the business keys of the messages that may
-// be quoted; everything else is read from the durable Outbox. A missing or doubtful origin means the same text
-// is sent once without a quote: Green returns 200 for an unknown quoted ID
-// but never delivers the message.
-// Interactive button messages never reach this code, because Green does not
-// document a quote together with buttons.
+// be quoted; everything else is read from the durable Outbox. A missing or
+// doubtful origin means the same text is sent once without a quote: Green
+// returns 200 for an unknown quoted ID but never delivers the message.
+// Interactive button messages never reach this code: on 2026-12-26 a URL
+// button sent with a quote arrived with neither.
 const ID=/^[A-Za-z0-9_-]{3,100}$/;
 const CHAT=/^(?:[1-9][0-9]{7,14}@c\.us|[0-9A-Za-z_-]+@g\.us)$/;
 const RECEIPT=/^[A-Za-z0-9_-]{8,180}$/;
