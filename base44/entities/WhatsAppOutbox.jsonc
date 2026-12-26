@@ -105,6 +105,13 @@
     "supplier_id": {
       "type": "string"
     },
+    "quote_event_service_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "EventService IDs stamped by a trusted producer: the text may quote this supplier's original assignment message"
+    },
     "status": {
       "type": "string",
       "enum": [

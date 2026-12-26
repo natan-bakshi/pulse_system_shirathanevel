@@ -1,3 +1,4 @@
+import * as supplierCancellation from '../base44/shared/supplierCancellation.ts';
 import * as supplierLocation from '../base44/shared/supplierLocation.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -80,6 +81,7 @@ function testHarness(functionName,{mode='notify',failureSupplier='supplier-b',ac
     }
    };
    if(name.endsWith('shared/supplierLocation.ts'))return supplierLocation;
+   if(name.endsWith('shared/supplierCancellation.ts'))return supplierCancellation;
    throw Error('Unexpected import '+name);
   }
  });

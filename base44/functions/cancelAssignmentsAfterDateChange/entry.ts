@@ -6,6 +6,7 @@ import { createClientFromRequest } from 'npm:@base44/sdk@0.8.46';
 import { formatEventContacts } from '../../shared/eventContacts.ts';
 import { createNotificationCore } from '../../shared/notificationCore.ts';
 import { enqueueAssignmentTransitionWhatsApp } from '../../shared/assignmentTransitionWhatsApp.ts';
+import { parseAssignedIds } from '../../shared/supplierCancellation.ts';
 
 /**
  * Called when admin chooses NOT to reassign the same suppliers after a date change.
@@ -119,6 +120,7 @@ Deno.serve(async (req) => {
                     if (sendWhatsApp && supplier.whatsapp_enabled !== false && supplier.phone) {
                         await sendWhatsAppNotification(base44,supplier.phone,waMessage,{
                             kind:'date_cancel',eventId:event.id,supplierId:supId,
+                            quoteServiceIds:services.filter(s=>parseAssignedIds(s.supplier_ids).includes(supId)).map(s=>s.id),
                             templateId:template.id||template.type,
                             oldEventDate:event.previous_event_date||'',
                             oldEventTime:event.previous_event_time||'',

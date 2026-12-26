@@ -964,6 +964,9 @@ async function triggerWhatsApp(base44, template, phone, eventObj, supplierObj, s
       eventId:eventObj?.id||'',
       sourceType:template?.category||'notification'
     });
+    // Only the notice to the supplier; admin copies go to another chat.
+    if(useSupplierTarget&&template.type==='CANCEL_SUPPLIER'&&serviceObj?.id)
+      ctx.quoteServiceIds=[serviceObj.id];
     const receipt=await sendWhatsAppToChat(whatsappTarget.chatId,message,base44,ctx);
     if(!isWhatsAppEnqueueConfirmed(receipt)){
       throw new Error('Automatic WhatsApp Outbox not confirmed: '+String(receipt?.status||'unverified'));

@@ -8,6 +8,7 @@ import { createClientFromRequest } from 'npm:@base44/sdk@0.8.38';
 import { formatEventContacts } from '../../shared/eventContacts.ts';
 import { sendWhatsAppText, sendWhatsAppToChat, toChatId } from '../../shared/whatsappSend.ts';
 import { whatsappEnqueueReceiptState, isWhatsAppEnqueueConfirmed } from '../../shared/whatsappReceipt.ts';
+import { parseAssignmentMap } from '../../shared/supplierCancellation.ts';
 import { isShabbat, getShabbatEndTime, resolveNotificationDelay } from '../../shared/quietHours.ts';
 
 const ONESIGNAL_APP_ID = Deno.env.get('ONESIGNAL_APP_ID');
@@ -489,6 +490,8 @@ async function processEventReminderFanout(base44, pending, oneSignalAppId, oneSi
                   const whatsappTarget = getSupplierWhatsAppTarget(supplier);
                   if (whatsappTarget.chatId) whatsappQueue.push({chatId:whatsappTarget.chatId,
                     phone:supplier.phone,message:waMessage,supplierId,
+                    quoteServiceIds:eventServices.filter(s=>['approved','confirmed'].includes(
+                      parseAssignmentMap(s.supplier_statuses)[supplierId])).map(s=>s.id),
                     idempotencyKey:eventReminderWhatsAppKey(event,supplierTemplate,'supplier',supplierId)});
                   else {
                     // Never silently mark a configured recipient as reminded
@@ -550,6 +553,7 @@ async function processEventReminderFanout(base44, pending, oneSignalAppId, oneSi
             // are enabled by this idempotency change.
             const receipt=await sendWhatsAppToChat(chatId, wa.message, base44,
               {sourceType:'scheduled_fanout',sourceId:pending.id||'',supplierId:wa.supplierId||'',
+               quoteServiceIds:wa.quoteServiceIds||[],
                idempotencyKey:wa.idempotencyKey});
             if(isWhatsAppEnqueueConfirmed(receipt)){
                 result.sent++;

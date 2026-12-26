@@ -15,6 +15,7 @@ import {verifyV2ReminderTransport} from './whatsappV2ReminderOutbound.ts';
 import {verifyEventUpdateAckTransport} from './supplierEventUpdateAcknowledgement.ts';
 import {isEventChangeReconfirmationOutbox} from './eventChangeReconfirmation.ts';
 import {resolvePendingReminderGreenQuote} from './greenPendingReminderQuote.ts';
+import {QUOTE_FIELD,resolveAssignmentMessageQuote} from './greenAssignmentQuote.ts';
 
 const GREEN_API_BASE = 'https://api.green-api.com';
 const REQUEST_TIMEOUT_MS = 15000;
@@ -181,7 +182,7 @@ async function callGreenApi(method, body, pilotOnly=false) {
 // the business reminder into a failed/UNKNOWN queue state. A missing journal
 // reply means plain text, not a second provider send attempt.
 async function getGreenQuoteMessage(chatId,idMessage){
-  if(!/^[1-9][0-9]{7,14}@c\.us$/.test(chatId)||
+  if(!/^(?:[1-9][0-9]{7,14}@c\.us|[0-9A-Za-z_-]+@g\.us)$/.test(chatId)||
     !/^[A-Za-z0-9_-]{8,180}$/.test(idMessage))return null;
   const instanceId=Deno.env.get('GREEN_API_INSTANCE_ID');
   const token=Deno.env.get('GREEN_API_TOKEN');
@@ -348,6 +349,19 @@ export async function sendWhatsAppTransport(job, provider, client,
         return callGreenApi('sendMessage',{chatId,message:text});
       }
     }
+  }
+  // Event reminders and cancellations quote the original assignment message.
+  if(job[QUOTE_FIELD]?.length){
+    const assignment=await resolveAssignmentMessageQuote({
+      client,job,provider,senderAccountId:Deno.env.get('GREEN_API_INSTANCE_ID')||'',
+      getGreenMessage:getGreenQuoteMessage
+    });
+    // Reasons are fixed internal codes; no supplier IDs or provider payloads.
+    if(!assignment.quotedMessageId)console.warn('[WhatsAppQuote] skipped reason='+assignment.reason);
+    return callGreenApi('sendMessage',{
+      chatId,message:text,
+      ...(assignment.quotedMessageId?{quotedMessageId:assignment.quotedMessageId}:{})
+    });
   }
   // This is a text-only, per-template owner opt-in. Interactive messages
   // above already returned and can NEVER acquire quotedMessageId.

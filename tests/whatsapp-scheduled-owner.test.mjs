@@ -1,3 +1,4 @@
+import * as supplierCancellation from '../base44/shared/supplierCancellation.ts';
 import * as supplierLocation from '../base44/shared/supplierLocation.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -62,6 +63,7 @@ test('event-reminder fan-out does not mark scheduled source as sent after partia
      if(path.endsWith('missingAssignmentAlert.ts'))return {isMissingAssignmentAlertDue:()=>false,renderMissingAssignmentAlert:()=>({})};
      if(path.endsWith('eventContacts.ts'))return {formatEventContacts:()=>''};
      if(path.endsWith('shared/supplierLocation.ts'))return supplierLocation;
+     if(path.endsWith('shared/supplierCancellation.ts'))return supplierCancellation;
      throw Error('Unexpected module '+path);
    }
  });
