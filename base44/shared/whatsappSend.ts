@@ -258,7 +258,7 @@ export async function sendWhatsAppTransport(job, provider, client,
       }))throw invalidInput('Invalid event update acknowledgement transport');
     return callGreenApi('sendInteractiveButtons',interactivePreview.body);
   }
-  if(job.source_type==='event_update'&&!interactivePreview)
+  if(job.source_type==='event_update'&&!interactivePreview&&!job[QUOTE_FIELD]?.length)
     throw invalidInput('Event update requires signed receipt button');
   if(interactivePreview?.kind==='interactive_reminder_v2'){
     // Signed reminder reply plus up to two existing, verified owner URL
@@ -349,6 +349,15 @@ export async function sendWhatsAppTransport(job, provider, client,
         return callGreenApi('sendMessage',{chatId,message:text});
       }
     }
+  }
+  // TEMPORARY probe requested by the owner on 2026-12-26: which button types
+  // survive a quote? Fixed payloads, only to the owner's own phone, once.
+  if(job.source_type==='quote_format_test'){
+    const {quoteFormatProbe}=await import('./quoteFormatProbe.ts');
+    const probe=await quoteFormatProbe({client,job,provider,chatId,text,toChatId,
+      senderAccountId:Deno.env.get('GREEN_API_INSTANCE_ID')||'',getGreenMessage:getGreenQuoteMessage});
+    if(!probe)throw invalidInput('Quote format test unavailable');
+    return callGreenApi(probe.method,probe.body);
   }
   // Notices stamped by their producer quote the message they continue.
   if(job[QUOTE_FIELD]?.length||job[QUOTE_KEYS_FIELD]?.length){

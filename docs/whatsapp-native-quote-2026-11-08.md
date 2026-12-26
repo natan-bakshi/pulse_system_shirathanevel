@@ -41,7 +41,7 @@
 
 **הקישור שצורף (waba 7.1.2.32)** מתעד את מוצר WhatsApp Business API של Green. החשבון שלנו הוא חשבון Green רגיל, שבו SendMessage כבר תומך ב־quotedMessageId, ולכן אין צורך בשדרוג.
 
-**TEST:** `tests/whatsapp-assignment-message-quote.test.mjs`. **PROD:** פורסם 26.12.2026 18:05 שעון ישראל, checkpoint `6b2fe5cddd5a334563f13059`, commit `f146c9a5`. **USER:** לא נבדק בטלפון.
+**TEST:** `tests/whatsapp-assignment-message-quote.test.mjs`. **PROD:** פורסם 26.12.2026 18:05 שעון ישראל, checkpoint `6b2fe5cddd5a334563f13059`, commit `f146c9a5`. **USER:** ראו WA-I09d.
 
 ## WA-I09c — ארבעה ציטוטים נוספים (26.12.2026, אושרו לבנייה)
 - תזכורת "טרם אישרת" (scheduled_notification) מצטטת את הודעת השיבוץ.
@@ -50,4 +50,17 @@
 - אישור תשלום מצטט את הודעת קישור התשלום, אם היא נשלחה לאותו מספר.
 
 **CODE:** שדה נוסף ב־WhatsAppOutbox, `quote_message_keys`: עד שלושה מפתחות עסקיים של ההודעות שמותר לצטט. החדשה ביותר קובעת. כל שאר הבדיקות זהות ל־WA-I09b. הקוד הזמני `quote_button_test` הוסר.
-**TEST:** `tests/whatsapp-assignment-message-quote.test.mjs`. **PROD:** לא פורסם.
+**TEST:** `tests/whatsapp-assignment-message-quote.test.mjs`. **PROD:** פורסם 26.12.2026 18:32, checkpoint `6b2febcc7554a9f6025e3279`, commit `36493920`.
+
+## WA-I09d — בדיקות בטלפון, עדכון פרטים וחיפוש ציטוט עם כפתורים (26.12.2026)
+**USER, נבדק בטלפון של בעל המערכת:**
+- טקסט שמצטט הודעה עם כפתורים: הציטוט מוצג.
+- טקסט שמצטט הודעה בלי כפתורים: הציטוט מוצג.
+- `sendInteractiveButtons` עם כפתור URL אחד ו־`quotedMessageId`: ההודעה הגיעה בלי ציטוט ובלי כפתור.
+
+**CODE:** עדכון פרטים שלא דורש אישור מחדש (`event_update`) יוצא כטקסט שמצטט את השיבוץ, בלי הכפתור "קיבלתי". לפני השליחה נבדק שהספק עדיין משובץ. הודעות ישנות בלי סימון ציטוט ממשיכות לדרוש את הכפתור החתום.
+
+**מה Green מתעד:** `quotedMessageId` קיים ב־[SendMessage](https://green-api.com/en/docs/api/sending/SendMessage/) וב־[SendPoll](https://green-api.com/en/docs/api/sending/SendPoll). הוא לא מופיע ב־[SendInteractiveButtons](https://green-api.com/en/docs/api/sending/SendInteractiveButtons) וב־[SendInteractiveButtonsReply](https://green-api.com/en/docs/api/sending/SendInteractiveButtonsReply/).
+
+**בדיקה זמנית:** `quoteFormatProbe.ts` ו־`quote_format_test` ב־`whatsappSend.ts`: כפתורי תשובה, כפתורים מעורבים וסקר, כולם עם ציטוט ורק לטלפון של בעל המערכת. להסיר אחרי הבדיקה.
+**TEST:** בדיקות אוטומטיות. **PROD:** לא פורסם.

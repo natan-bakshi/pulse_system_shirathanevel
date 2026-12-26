@@ -7,7 +7,8 @@ import { sendWhatsAppTransport } from './whatsappSend.ts';
 import {prepareGreenInteractiveWorkerCandidate} from './whatsappInteractiveWorkerBridge.ts';
 import {previewGreenSupplierNavigation} from './greenSupplierNavigation.ts';
 import {prepareGreenV2ReminderWorkerCandidate} from './whatsappV2ReminderOutbound.ts';
-import {prepareEventUpdateAcknowledgement} from './supplierEventUpdateAcknowledgement.ts';
+import {prepareEventUpdateAcknowledgement,eventUpdateSupplierAssigned} from './supplierEventUpdateAcknowledgement.ts';
+import {QUOTE_FIELD} from './greenAssignmentQuote.ts';
 import {isEventChangeReconfirmationOutbox} from './eventChangeReconfirmation.ts';
 import {readAssignmentIntents} from './assignmentIntent.ts';
 
@@ -580,9 +581,28 @@ export async function drainWhatsAppOutbox(client:any,opts:any={}) {
         if(held?.updated!==1){lastError='Cannot hold unsigned reconfirmation';break;}
         processed++;failed++;continue;
       }
-      // An administrator-approved NO-RESET event update must have its one
-      // signed receipt button. Never silently downgrade to plain text.
-      if(candidate.kind==='legacy'&&options.job.source_type==='event_update'){
+      // An event update stamped to quote the assignment goes out as plain
+      // text: WhatsApp drops both the quote and the buttons when combined.
+      const quotedEventUpdate=candidate.kind==='legacy'&&
+        options.job.source_type==='event_update'&&!!options.job[QUOTE_FIELD]?.length;
+      if(quotedEventUpdate){
+        const assigned=await queueStage('event_update_supplier_check',()=>
+          eventUpdateSupplierAssigned(client,options.job)).catch(()=>false);
+        if(!assigned){
+          const held=await queueStage('event_update_supplier_hold',()=>
+            db.WhatsAppOutbox.updateMany({
+              id:options.job.id,status:options.job.status,
+              attempt_count:options.job.attempt_count??null
+            },{$set:{status:'failed',error_code:0,
+              last_error:'Event update supplier assignment not confirmed; manual review',
+              completed_at:new Date().toISOString(),last_status_at:new Date().toISOString()}}));
+          if(held?.updated!==1){lastError='Cannot quarantine event update';break;}
+          processed++;failed++;continue;
+        }
+      }
+      // Jobs queued before that change still need their one signed receipt
+      // button. Never silently downgrade to plain text.
+      if(candidate.kind==='legacy'&&options.job.source_type==='event_update'&&!quotedEventUpdate){
         if(!opts.interactiveConfig||provider!=='green'){
           const held=await queueStage('event_update_ack_no_green_hold',()=>
             db.WhatsAppOutbox.updateMany({

@@ -205,6 +205,7 @@ Deno.serve(async (req) => {
                                 sourceType:'event_update',sourceId:event.id,
                                 eventServiceId:supService.id,supplierId:supId,
                                 notificationTemplateId:template.id||template.type,
+                                quoteServiceIds:[supService.id],
                                 idempotencyKey:key
                             });
                             if(!isWhatsAppEnqueueConfirmed(receipt))

@@ -49,6 +49,15 @@ function allowed(control:any,config:any){
   ACCOUNT.test(config.senderAccountId||'')&&
   typeof config.signingSecret==='string'&&config.signingSecret.length>=32;
 }
+// A supplier removed from the service while the notice waited (for example over
+// Shabbat) must not receive it, with or without the receipt button.
+export async function eventUpdateSupplierAssigned(client:any,job:any):Promise<boolean>{
+ const service=await client.asServiceRole.entities.EventService.get(job.event_service_id);
+ let ids:any;
+ try{ids=JSON.parse(service?.supplier_ids||'[]');}catch{ids=[];}
+ return !!service&&service.is_external!==true&&service.event_id===job.source_id&&
+  Array.isArray(ids)&&ids.includes(job.supplier_id);
+}
 export async function prepareEventUpdateAcknowledgement(input:{
  client:any;job:any;provider:string;control:any;config:any;now?:number
 }):Promise<any>{
@@ -58,11 +67,7 @@ export async function prepareEventUpdateAcknowledgement(input:{
  const db=client?.asServiceRole?.entities;
  if(!db?.WhatsAppOutbox?.get||!db?.WhatsAppOutbox?.updateMany||
    !db?.EventService?.get)throw fail('source_unavailable');
- const service=await db.EventService.get(job.event_service_id);
- let ids:any;
- try{ids=JSON.parse(service?.supplier_ids||'[]');}catch{ids=[];}
- if(!service||service.is_external===true||service.event_id!==job.source_id||
-  !Array.isArray(ids)||!ids.includes(job.supplier_id))
+ if(!await eventUpdateSupplierAssigned(client,job))
   throw fail('supplier_no_longer_assigned');
  const existing=typeof job[SIGNED]==='string'&&job[SIGNED].length>0;
  if(!existing&&!(job.status==='queued'&&Number(job.attempt_count||0)===0&&
