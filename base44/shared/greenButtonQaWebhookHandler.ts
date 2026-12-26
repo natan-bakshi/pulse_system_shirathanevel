@@ -83,6 +83,9 @@ export async function handleGreenButtonQaWebhook(request:any,opts:{
   // a separately owner-enabled historical inbound flag (default false).
   const selected=instanceMatched?parseGreenButtonSelection(
    raw,instance,opts.now??Date.now()):null;
+  // Clicks on the owner's 2026-12-26 quote test have no action. Acknowledge
+  // them, otherwise Green resends each one every minute for a day.
+  if(selected?.buttonId.startsWith('quote_test_'))return result(200,true);
   if(selected?.buttonId.startsWith('qf_')){
    try{
     const {quoteClick}=await import('./quoteFollowup.ts');

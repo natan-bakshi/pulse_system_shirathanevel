@@ -5,7 +5,6 @@ import {enqueueWhatsApp} from '../base44/shared/whatsappOutbox.ts';
 import {enqueueAssignmentTransitionWhatsApp} from '../base44/shared/assignmentTransitionWhatsApp.ts';
 import {sendClientMessage} from '../base44/shared/clientBillingMessages.ts';
 import {drainWhatsAppOutbox} from '../base44/shared/whatsappQueueWorker.ts';
-import {quoteFormatProbe} from '../base44/shared/quoteFormatProbe.ts';
 import {sendWhatsAppTransport} from '../base44/shared/whatsappSend.ts';
 
 const account='9903183013',chat='972501234567@c.us',group='120363000000000000@g.us';
@@ -158,24 +157,11 @@ test('an event update never reaches a removed supplier, and old unstamped jobs s
  const old=await drain(assigned,{quote_event_service_ids:[]});
  assert.deepEqual([old.job.status,old.calls.length],['failed',0]);
 });
-test('the temporary format probe reaches only the owner phone and always carries the quote',async()=>{
- const base={client:{asServiceRole:{entities:{User:{filter:async()=>[{role:'admin',phone:'0501234567'}]},
-  WhatsAppOutbox:{filter:async()=>[{...origin,idempotency_key:'origin-key-1'}]}}}},
-  provider:'green',chatId:chat,text:'x',senderAccountId:account,
-  toChatId:()=>chat,getGreenMessage:async()=>journal};
- const job=source_id=>({...reminder,source_id,quote_message_keys:['origin-key-1']});
- for(const [id,method] of [['reply_buttons','sendInteractiveButtonsReply'],['mixed_buttons','sendInteractiveButtons'],['poll','sendPoll']]){
-  const r=await quoteFormatProbe({...base,job:job(id)});
-  assert.deepEqual([r.method,r.body.quotedMessageId,r.body.chatId],[method,receipt,chat]);
- }
- assert.equal(await quoteFormatProbe({...base,job:job('poll'),toChatId:()=>'972509999999@c.us'}),null);
- assert.equal(await quoteFormatProbe({...base,job:job('poll'),getGreenMessage:async()=>null}),null);
-});
-test('change notices keep their signed buttons and are not stamped, cancellations are',async()=>{
+test('change notices and cancellations are both stamped with the assignment',async()=>{
  const identity={eventId:'event-1',eventServiceId:serviceId,supplierId:supplier,templateId:'template-1'};
  const go=(kind,source)=>enqueued(c=>enqueueAssignmentTransitionWhatsApp(c,'0501234567','x',{...identity,kind},source));
  assert.deepEqual((await go('arrival_cancel','arrival_time_change')).quote_event_service_ids,[serviceId]);
- assert.equal('quote_event_service_ids' in await go('arrival_notify','arrival_time_change'),false);
+ assert.deepEqual((await go('arrival_notify','arrival_time_change')).quote_event_service_ids,[serviceId]);
 });
 test('every reminder and cancellation producer passes the assignment ids',()=>{
  const read=p=>fs.readFileSync(new URL('../base44/'+p,import.meta.url),'utf8');
