@@ -71,6 +71,7 @@ export async function prepareEventCancellation(client:any,event:any,approvedIds:
     if(channels.includes('whatsapp')&&supplier.whatsapp_enabled!==false&&chatId&&text){
      const receipt=await sendWhatsAppToChat(chatId,text,client,{
       sourceType:'assignment_cancel',sourceId:event.id,eventServiceId:'',supplierId:id,
+      quoteServiceIds:entry.rows.map(r=>r.id),
       notificationTemplateId:template.id||template.type,
       idempotencyKey:await assignmentTransitionWhatsAppKey({kind:'event_cancel',eventId:event.id,
        supplierId:id,templateId:template.id||template.type,
