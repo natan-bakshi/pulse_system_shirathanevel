@@ -62,5 +62,15 @@
 
 **מה Green מתעד:** `quotedMessageId` קיים ב־[SendMessage](https://green-api.com/en/docs/api/sending/SendMessage/) וב־[SendPoll](https://green-api.com/en/docs/api/sending/SendPoll). הוא לא מופיע ב־[SendInteractiveButtons](https://green-api.com/en/docs/api/sending/SendInteractiveButtons) וב־[SendInteractiveButtonsReply](https://green-api.com/en/docs/api/sending/SendInteractiveButtonsReply/).
 
-**בדיקה זמנית:** `quoteFormatProbe.ts` ו־`quote_format_test` ב־`whatsappSend.ts`: כפתורי תשובה, כפתורים מעורבים וסקר, כולם עם ציטוט ורק לטלפון של בעל המערכת. להסיר אחרי הבדיקה.
-**TEST:** בדיקות אוטומטיות. **PROD:** לא פורסם.
+**TEST:** בדיקות אוטומטיות. **PROD:** פורסם 26.12.2026 18:58, checkpoint `6b2ff1e249cea8f58a755c58`, commit `3632aaef`.
+
+## WA-I09e — ציטוט יחד עם כפתורי אישור ודחייה (26.12.2026)
+**USER, נבדק בטלפון של בעל המערכת, כולם עם ציטוט:**
+- `sendInteractiveButtonsReply` עם שני כפתורי תשובה: ציטוט וכפתורים מוצגים.
+- `sendInteractiveButtons` עם שני כפתורי תשובה וכפתור URL: ציטוט וכפתורים מוצגים.
+- `sendPoll`: ציטוט וסקר מוצגים.
+- כפתור URL לבד: גם הציטוט וגם הכפתור נעלמים (WA-I09d). לכן הודעה כזו לא מקבלת ציטוט.
+
+**CODE:** שינוי שדורש אישור מחדש (`assignment_update`, `arrival_time_change`) מצטט את השיבוץ ושומר על הכפתורים החתומים. אם המקור לא אומת, אותה הודעה נשלחת פעם אחת בלי ציטוט. קוד הבדיקה הזמני הוסר.
+**WEBHOOK:** לחיצה על כפתור בדיקה החזירה 422, ו־Green שלח אותה שוב כל דקה. לחיצות `quote_test_` מאושרות עכשיו ב־200 בלי פעולה. אפשר להסיר את השורה אחרי 28.12.2026.
+**TEST:** בדיקות אוטומטיות. **PROD:** לא פורסם. **USER:** נשאר לבדוק לחיצה אמיתית על אישור בהודעה עם ציטוט.

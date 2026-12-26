@@ -11,7 +11,7 @@ export async function assignmentTransitionWhatsAppKey(input:{
   eventId:string;eventServiceId?:string;supplierId:string;templateId:string;
   oldEventDate?:string;oldEventTime?:string;eventDate?:string;eventTime?:string;
   supplierArrivalTime?:string;supplierLocation?:string;revision?:string;changeFingerprint?:string;
-  // Not part of the key: assignment messages a cancellation may quote.
+  // Not part of the key: assignment messages this notice may quote.
   quoteServiceIds?:string[];
 }):Promise<string>{
   const kinds=new Set(['arrival_notify','arrival_cancel','date_cancel','date_reconfirm','event_cancel']);
@@ -56,8 +56,7 @@ export async function enqueueAssignmentTransitionWhatsApp(
     sourceType,sourceId:identity.eventId,
     idempotencyKey:key,eventServiceId:identity.eventServiceId||'',
     supplierId:identity.supplierId,
-    ...(['arrival_cancel','date_cancel'].includes(identity.kind)?
-      {quoteServiceIds:identity.quoteServiceIds||[identity.eventServiceId]}:{}),
+    quoteServiceIds:identity.quoteServiceIds||[identity.eventServiceId],
     notificationTemplateId:identity.templateId
   });
   const state=whatsappEnqueueReceiptState(receipt);

@@ -138,6 +138,14 @@ test('historically permitted signed V2 reminder click records once and enqueues 
  assert.equal(f.source.reminder_acknowledgement_event_id,f.raw.idMessage);
  assert.equal(f.stats.stage,0,'V1 business decisions must not be involved');
 });
+test('a click on the finished quote test is acknowledged without any read or write',async()=>{
+ const f=await fixture(true);
+ const response=f.raw.messageData.interactiveButtonsResponse;
+ const res=await f.invoke({...f.raw,messageData:{...f.raw.messageData,
+  interactiveButtonsResponse:{...response,selectedId:'quote_test_yes'}}});
+ assert.equal(res.httpStatus,200);
+ assert.deepEqual(f.stats,{queries:0,controlReads:0,writes:0,creates:0,stage:0,provider:0});
+});
 test('invalid short V2 ID on authenticated incoming event never commits or sends a response',async()=>{
  const f=await fixture(true);
  const raw={...f.raw,messageData:{...f.raw.messageData,

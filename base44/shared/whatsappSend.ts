@@ -200,6 +200,19 @@ async function getGreenQuoteMessage(chatId,idMessage){
   }catch{return null;}
 }
 
+// {quotedMessageId} for a stamped job whose origin is proven, otherwise {}.
+async function resolvedQuote(client,job,provider){
+  if(!job[QUOTE_FIELD]?.length&&!job[QUOTE_KEYS_FIELD]?.length)return {};
+  const original=await resolveMessageQuote({
+    client,job,provider,senderAccountId:Deno.env.get('GREEN_API_INSTANCE_ID')||'',
+    getGreenMessage:getGreenQuoteMessage
+  });
+  if(original.quotedMessageId)return {quotedMessageId:original.quotedMessageId};
+  // Reasons are fixed internal codes; no supplier IDs or provider payloads.
+  console.warn('[WhatsAppQuote] skipped reason='+original.reason);
+  return {};
+}
+
 // Queue-worker-only transport. Never call from business functions/endpoints.
 export async function sendWhatsAppTransport(job, provider, client,
  interactivePreview = null, expectedOfficeNumber = '') {
@@ -321,7 +334,11 @@ export async function sendWhatsAppTransport(job, provider, client,
     if(!/^[0-9]{5,20}$/.test(String(job.sender_account_id||''))||
       Deno.env.get('GREEN_API_INSTANCE_ID')!==job.sender_account_id)
       throw invalidInput('Interactive sender account no longer matches instance');
-    return callGreenApi(interactivePreview.method,interactivePreview.body,
+    // Reply buttons, alone or with a URL button, keep a quote on the phone
+    // (tested 2026-12-26). A URL button alone loses both, so it never gets one.
+    const quote=interactivePreview.body.buttons.some(b=>b?.type!=='url')
+      ?await resolvedQuote(client,job,provider):{};
+    return callGreenApi(interactivePreview.method,{...interactivePreview.body,...quote},
       job.interactive_qa_required===true);
   }
   if(provider==='wasender')return sendWasenderTextToChat(chatId,text);
@@ -350,28 +367,11 @@ export async function sendWhatsAppTransport(job, provider, client,
       }
     }
   }
-  // TEMPORARY probe requested by the owner on 2026-12-26: which button types
-  // survive a quote? Fixed payloads, only to the owner's own phone, once.
-  if(job.source_type==='quote_format_test'){
-    const {quoteFormatProbe}=await import('./quoteFormatProbe.ts');
-    const probe=await quoteFormatProbe({client,job,provider,chatId,text,toChatId,
-      senderAccountId:Deno.env.get('GREEN_API_INSTANCE_ID')||'',getGreenMessage:getGreenQuoteMessage});
-    if(!probe)throw invalidInput('Quote format test unavailable');
-    return callGreenApi(probe.method,probe.body);
-  }
   // Notices stamped by their producer quote the message they continue.
-  if(job[QUOTE_FIELD]?.length||job[QUOTE_KEYS_FIELD]?.length){
-    const original=await resolveMessageQuote({
-      client,job,provider,senderAccountId:Deno.env.get('GREEN_API_INSTANCE_ID')||'',
-      getGreenMessage:getGreenQuoteMessage
-    });
-    // Reasons are fixed internal codes; no supplier IDs or provider payloads.
-    if(!original.quotedMessageId)console.warn('[WhatsAppQuote] skipped reason='+original.reason);
+  if(job[QUOTE_FIELD]?.length||job[QUOTE_KEYS_FIELD]?.length)
     return callGreenApi('sendMessage',{
-      chatId,message:text,
-      ...(original.quotedMessageId?{quotedMessageId:original.quotedMessageId}:{})
+      chatId,message:text,...await resolvedQuote(client,job,provider)
     });
-  }
   // This is a text-only, per-template owner opt-in. Interactive messages
   // above already returned and can NEVER acquire quotedMessageId.
   // If proof is unavailable we still send the original text exactly once.

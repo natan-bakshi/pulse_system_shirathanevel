@@ -60,6 +60,30 @@ test('mocked Green beta transport performs ONE HTTP POST with frozen short butto
  assert.equal(JSON.stringify(body).includes(signingSecret),false);
  assert.equal(JSON.stringify(body).includes('actionToken'),false);
 });
+test('signed approve/reject buttons quote the proven assignment and are sent once without a quote on doubt',async()=>{
+ const receipt='3EB0AABBCC9988776655';
+ for(const statusMessage of ['read','failed']){
+  const {job,preview}=await prepared();
+  job.source_type='assignment_update';
+  job.idempotency_key='assignment-transition-v1:date_reconfirm:'+'a'.repeat(64);
+  job.quote_event_service_ids=[job.event_service_id];
+  const origin={source_type:'assignment_new',status:'accepted',provider:'green',
+   supplier_id:job.supplier_id,event_service_id:job.event_service_id,chat_id:job.chat_id,
+   sender_account_id:job.sender_account_id,provider_message_id:receipt};
+  const client={asServiceRole:{entities:{WhatsAppOutbox:{filter:async()=>[origin]}}}};
+  const sent=[];
+  globalThis.fetch=async(url,options)=>{
+   if(String(url).includes('/getMessage/'))return Response.json({type:'outgoing',sendByApi:true,
+    chatId:job.chat_id,idMessage:receipt,statusMessage});
+   sent.push(JSON.parse(options.body));
+   return Response.json({idMessage:'3EB0SIGNED_CHANGE_TEST'});
+  };
+  await sendWhatsAppTransport(job,'green',client,preview);
+  assert.equal(sent.length,1);
+  assert.equal(sent[0].quotedMessageId,statusMessage==='read'?receipt:undefined);
+  assert.deepEqual(sent[0].buttons,preview.body.buttons);
+ }
+});
 test('signed reconfirmation update uses one interactive Green transport, never text fallback',async()=>{
  const {job,preview}=await prepared();
  job.source_type='assignment_update';
