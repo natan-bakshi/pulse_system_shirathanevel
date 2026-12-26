@@ -15,7 +15,7 @@ import {verifyV2ReminderTransport} from './whatsappV2ReminderOutbound.ts';
 import {verifyEventUpdateAckTransport} from './supplierEventUpdateAcknowledgement.ts';
 import {isEventChangeReconfirmationOutbox} from './eventChangeReconfirmation.ts';
 import {resolvePendingReminderGreenQuote} from './greenPendingReminderQuote.ts';
-import {QUOTE_FIELD,resolveAssignmentMessageQuote} from './greenAssignmentQuote.ts';
+import {QUOTE_FIELD,QUOTE_KEYS_FIELD,resolveMessageQuote} from './greenAssignmentQuote.ts';
 
 const GREEN_API_BASE = 'https://api.green-api.com';
 const REQUEST_TIMEOUT_MS = 15000;
@@ -243,19 +243,6 @@ export async function sendWhatsAppTransport(job, provider, client,
   // with sendMessage, even if an upstream worker path regresses in the future.
   if(job.interactive_qa_required===true&&!interactivePreview)
     throw invalidInput('Interactive-only QA assignment cannot send plain text');
-  // TEMPORARY one-off probe approved by the owner on 2026-12-26: does Green
-  // quote together with buttons? Sent only to the owner's own phone.
-  if(job.source_type==='quote_button_test'){
-    const [owner]=await client.asServiceRole.entities.User.filter({email:'natib8000@gmail.com'},'-created_date',1);
-    const origin=await client.asServiceRole.entities.WhatsAppOutbox.get(job.source_id);
-    const quoted=origin?.chat_id===chatId&&origin.status==='accepted'&&owner?.role==='admin'&&
-      toChatId(owner.phone)===chatId&&provider==='green'
-      ?await getGreenQuoteMessage(chatId,origin.provider_message_id):null;
-    if(quoted?.idMessage!==origin?.provider_message_id||!['delivered','read'].includes(quoted?.statusMessage))
-      throw invalidInput('Quote test origin unavailable');
-    return callGreenApi('sendInteractiveButtons',{chatId,body:text,quotedMessageId:quoted.idMessage,
-      buttons:[{type:'url',buttonId:'quote_test',buttonText:'כניסה למערכת',url:PULSE_ORIGIN}]});
-  }
   // URL-only supplier navigation is not a business action and needs no
   // callback or new Outbox record. Independent transport checks forbid
   // arbitrary destinations, recipients and URL query injection. A proven
@@ -363,17 +350,17 @@ export async function sendWhatsAppTransport(job, provider, client,
       }
     }
   }
-  // Event reminders and cancellations quote the original assignment message.
-  if(job[QUOTE_FIELD]?.length){
-    const assignment=await resolveAssignmentMessageQuote({
+  // Notices stamped by their producer quote the message they continue.
+  if(job[QUOTE_FIELD]?.length||job[QUOTE_KEYS_FIELD]?.length){
+    const original=await resolveMessageQuote({
       client,job,provider,senderAccountId:Deno.env.get('GREEN_API_INSTANCE_ID')||'',
       getGreenMessage:getGreenQuoteMessage
     });
     // Reasons are fixed internal codes; no supplier IDs or provider payloads.
-    if(!assignment.quotedMessageId)console.warn('[WhatsAppQuote] skipped reason='+assignment.reason);
+    if(!original.quotedMessageId)console.warn('[WhatsAppQuote] skipped reason='+original.reason);
     return callGreenApi('sendMessage',{
       chatId,message:text,
-      ...(assignment.quotedMessageId?{quotedMessageId:assignment.quotedMessageId}:{})
+      ...(original.quotedMessageId?{quotedMessageId:original.quotedMessageId}:{})
     });
   }
   // This is a text-only, per-template owner opt-in. Interactive messages

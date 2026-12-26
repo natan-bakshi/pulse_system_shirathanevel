@@ -180,7 +180,8 @@ Deno.serve(async (req) => {
                     } else {
                         try {
                             const context={sourceType:pendingData.source_type||'scheduled_notification',sourceId:pending.id,idempotencyKey:pendingData.idempotency_key||'scheduled-wa:'+pending.id,inAppNotificationId:pending.in_app_notification_id||'',eventServiceId:pending.related_event_service_id||'',supplierId:pending.related_supplier_id||pendingData.related_supplier_id||'',
-                              notificationTemplateId:pendingData.notification_template_id||''};
+                              notificationTemplateId:pendingData.notification_template_id||'',
+                              quoteServiceIds:pending.template_type==='SUPPLIER_PENDING_REMINDER'?[pending.related_event_service_id]:[]};
                             const receipt=pendingData.chat_id && String(pendingData.chat_id).endsWith('@g.us')
                                 ? await sendWhatsAppToChat(pendingData.chat_id,pendingData.whatsapp_message || pending.message,base44,context)
                                 : await sendWhatsAppText(phoneToUse,pendingData.whatsapp_message || pending.message,base44,context);

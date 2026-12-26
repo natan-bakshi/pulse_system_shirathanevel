@@ -103,7 +103,8 @@ export default async function(req) {
             subject: language === "en" ? `Payment confirmation - ${businessName}` : `אישור תשלום - ${businessName}`,
             body,
             businessName,
-            idempotencyKey:'payment-receipt:'+payment.id
+            idempotencyKey:'payment-receipt:'+payment.id,
+            quoteMessageKeys:['payment-link:'+payment.id]
           });
         }
       } catch (receiptError) { console.warn(`[ClearingCallback] client receipt failed: ${receiptError.message}`); }

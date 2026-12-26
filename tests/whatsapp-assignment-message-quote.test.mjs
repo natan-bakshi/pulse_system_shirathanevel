@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {enqueueWhatsApp} from '../base44/shared/whatsappOutbox.ts';
 import {enqueueAssignmentTransitionWhatsApp} from '../base44/shared/assignmentTransitionWhatsApp.ts';
+import {sendClientMessage} from '../base44/shared/clientBillingMessages.ts';
 import {sendWhatsAppTransport} from '../base44/shared/whatsappSend.ts';
 
 const account='9903183013',chat='972501234567@c.us',group='120363000000000000@g.us';
@@ -69,6 +70,17 @@ test('any doubt sends the same text exactly once without a quote',async()=>{
   assert.deepEqual(r.sent.map(c=>c.body),[{chatId:chat,message:'תזכורת'}],JSON.stringify(doubt));
  }
 });
+test('a business key quotes the newest matching message, also for a client without a supplier',async()=>{
+ const {quote_event_service_ids:_a,supplier_id:_b,...base}=reminder;
+ const keys=['agreement-1:signed_copy','agreement-1:invitation:2'];
+ const job={...base,source_type:'agreement',quote_message_keys:keys};
+ const row={...origin,source_type:'agreement',supplier_id:'',event_service_id:'',idempotency_key:keys[0]};
+ const r=await send({job,rows:[row]});
+ assert.deepEqual(r.queries,[{q:{idempotency_key:{$in:keys}},sort:'-created_date',limit:1}]);
+ assert.equal(r.sent[0].body.quotedMessageId,receipt);
+ for(const bad of [{idempotency_key:'other-agreement:signed_copy'},{chat_id:'972509999999@c.us'},{status:'unknown'}])
+  assert.deepEqual((await send({job,rows:[{...row,...bad}]})).sent.map(c=>c.body),[{chatId:chat,message:'תזכורת'}]);
+});
 test('messages without the stamp make no extra read',async()=>{
  const {quote_event_service_ids:_,...plain}=reminder;
  const r=await send({job:plain});
@@ -92,6 +104,11 @@ test('the queue stores only valid ids, only for text',async()=>{
  assert.equal('quote_event_service_ids' in await enqueued(c=>enqueueWhatsApp(c,{...base,messageType:'document'})),false);
  assert.equal('quote_event_service_ids' in await enqueued(c=>enqueueWhatsApp(c,{...base,messageType:'text',context:{}})),false);
 });
+test('a payment receipt is stamped with its own payment link message',async()=>{
+ const row=await enqueued(c=>sendClientMessage(c,{phone:'0501234567',email:'',subject:'',body:'x',businessName:'',
+  idempotencyKey:'payment-receipt:p1',quoteMessageKeys:['payment-link:p1',7]}));
+ assert.deepEqual(row.quote_message_keys,['payment-link:p1']);
+});
 test('change notices keep their signed buttons and are not stamped, cancellations are',async()=>{
  const identity={eventId:'event-1',eventServiceId:serviceId,supplierId:supplier,templateId:'template-1'};
  const go=(kind,source)=>enqueued(c=>enqueueAssignmentTransitionWhatsApp(c,'0501234567','x',{...identity,kind},source));
@@ -102,5 +119,8 @@ test('every reminder and cancellation producer passes the assignment ids',()=>{
  const read=p=>fs.readFileSync(new URL('../base44/'+p,import.meta.url),'utf8');
  for(const p of ['functions/processScheduledPushNotifications/entry.ts','functions/cancelAssignmentsAfterDateChange/entry.ts',
   'functions/handleEntityEvents/entry.ts','shared/eventCancellation.ts'])assert.match(read(p),/quoteServiceIds/,p);
+ for(const p of ['shared/whatsappButtonFeedback.ts','shared/agreementLifecycle.ts','shared/hostedPaymentInvoice.ts',
+  'functions/invoice4uClearingCallback/entry.ts'])assert.match(read(p),/quoteMessageKeys/,p);
+ assert.match(read('entities/WhatsAppOutbox.jsonc'),/"quote_message_keys"/);
  assert.match(read('entities/WhatsAppOutbox.jsonc'),/"quote_event_service_ids"/);
 });

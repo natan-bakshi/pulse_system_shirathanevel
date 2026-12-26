@@ -130,7 +130,8 @@ export async function enqueueVerifiedButtonFeedback(
     sourceType:'assignment_button_feedback',
     sourceId:planned.sourceId,idempotencyKey:planned.idempotencyKey,
     eventServiceId:row.event_service_id,supplierId:row.supplier_id,
-    feedbackSenderAccountId:row.sender_account_id
+    feedbackSenderAccountId:row.sender_account_id,
+    quoteMessageKeys:[job.idempotency_key]
    }
   },control);
  }catch{return reason('feedback_enqueue_uncertain');}

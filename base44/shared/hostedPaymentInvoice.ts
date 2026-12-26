@@ -239,7 +239,8 @@ export async function deliverHostedPaymentDocument(base44:any,payment:any,docume
     phone:payment.payer_phone,email:payment.payer_email,
     subject:lang==='en'?'Tax invoice / receipt - '+businessName:'חשבונית מס/קבלה - '+businessName,
     body,businessName,
-    idempotencyKey:'payment-receipt:'+payment.id
+    idempotencyKey:'payment-receipt:'+payment.id,
+    quoteMessageKeys:['payment-link:'+payment.id]
   });
   return {state:'queued_or_sent',channels};
 }

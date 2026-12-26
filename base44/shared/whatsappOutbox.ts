@@ -3,7 +3,7 @@ import { nextAllowedOutboundTime, resolveHolyDayDelay } from './quietHours.ts';
 import { resolveWhatsAppProvider } from './whatsappProviderConfig.ts';
 import {isWhatsAppEnqueueConfirmed} from './whatsappReceipt.ts';
 import {captureSupplierButtonSnapshot} from './greenSupplierButtonSnapshot.ts';
-import {QUOTE_FIELD,quoteServiceIds} from './greenAssignmentQuote.ts';
+import {QUOTE_FIELD,QUOTE_KEYS_FIELD,quoteServiceIds,quoteMessageKeys} from './greenAssignmentQuote.ts';
 import {isSafeTemplateId} from './greenSupplierTemplateButtonsPolicy.ts';
 import {verifyV2ReminderAckProof,V2_REMINDER_ACK_FEEDBACK_TEXT} from './whatsappV2ReminderAckProof.ts';
 // Security: only backend clients with service-role entity access may enqueue.
@@ -187,6 +187,9 @@ export async function enqueueWhatsApp(client: any, data: {
     ...(data.messageType==='text'&&requestedProvider==='green'&&
       quoteServiceIds(context.quoteServiceIds).length?
        {[QUOTE_FIELD]:quoteServiceIds(context.quoteServiceIds)}:{}),
+    ...(data.messageType==='text'&&requestedProvider==='green'&&
+      quoteMessageKeys(context.quoteMessageKeys).length?
+       {[QUOTE_KEYS_FIELD]:quoteMessageKeys(context.quoteMessageKeys)}:{}),
     idempotency_key: key,
     ...(qaButtonsRequired?{interactive_qa_required:true}:{}),
     in_app_notification_id: String(context.inAppNotificationId || ''),
