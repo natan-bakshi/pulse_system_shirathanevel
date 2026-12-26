@@ -243,6 +243,19 @@ export async function sendWhatsAppTransport(job, provider, client,
   // with sendMessage, even if an upstream worker path regresses in the future.
   if(job.interactive_qa_required===true&&!interactivePreview)
     throw invalidInput('Interactive-only QA assignment cannot send plain text');
+  // TEMPORARY one-off probe approved by the owner on 2026-12-26: does Green
+  // quote together with buttons? Sent only to the owner's own phone.
+  if(job.source_type==='quote_button_test'){
+    const [owner]=await client.asServiceRole.entities.User.filter({email:'natib8000@gmail.com'},'-created_date',1);
+    const origin=await client.asServiceRole.entities.WhatsAppOutbox.get(job.source_id);
+    const quoted=origin?.chat_id===chatId&&origin.status==='accepted'&&owner?.role==='admin'&&
+      toChatId(owner.phone)===chatId&&provider==='green'
+      ?await getGreenQuoteMessage(chatId,origin.provider_message_id):null;
+    if(quoted?.idMessage!==origin?.provider_message_id||!['delivered','read'].includes(quoted?.statusMessage))
+      throw invalidInput('Quote test origin unavailable');
+    return callGreenApi('sendInteractiveButtons',{chatId,body:text,quotedMessageId:quoted.idMessage,
+      buttons:[{type:'url',buttonId:'quote_test',buttonText:'כניסה למערכת',url:PULSE_ORIGIN}]});
+  }
   // URL-only supplier navigation is not a business action and needs no
   // callback or new Outbox record. Independent transport checks forbid
   // arbitrary destinations, recipients and URL query injection. A proven
