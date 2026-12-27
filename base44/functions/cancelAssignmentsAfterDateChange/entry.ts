@@ -3,6 +3,7 @@ import { getClientContacts } from '../../shared/eventFields.js';
 import { recalculateEventStatus } from '../../shared/eventReadiness.ts';
 import {withLegacySupplierReplyRevisions} from '../../shared/legacySupplierReplyRevisions.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.46';
+import { withRateLimitRetry } from '../../shared/rateLimitRetry.ts';
 import { formatEventContacts } from '../../shared/eventContacts.ts';
 import { createNotificationCore } from '../../shared/notificationCore.ts';
 import { enqueueAssignmentTransitionWhatsApp } from '../../shared/assignmentTransitionWhatsApp.ts';
@@ -16,7 +17,7 @@ import { parseAssignedIds } from '../../shared/supplierCancellation.ts';
  */
 Deno.serve(async (req) => {
     try {
-        const base44 = createClientFromRequest(req);
+        const base44 = withRateLimitRetry(createClientFromRequest(req));
 
         // Verify admin
         const user = await base44.auth.me();

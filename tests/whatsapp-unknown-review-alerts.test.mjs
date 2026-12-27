@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import {alertUnknownWhatsAppOutcomes,unknownWhatsAppReviewTitle} from '../base44/shared/whatsappUnknownReviewAlerts.ts';
 
 const now=Date.parse('2026-10-20T09:00:00.000Z');
-const old=new Date(now-5*60_000).toISOString();
+const old=new Date(now-35*60_000).toISOString();
 const ready=(id,extra={})=>({
   id,status:'unknown',source_type:'scheduled_notification',created_date:old,
   last_status_at:old,archived:false,...extra
@@ -82,6 +82,13 @@ test('old UNKNOWN provider outcome creates exactly one owner review notice, neve
   assert.equal(next.created,0);assert.equal(x.notices.length,1);
 });
 
+test('an unknown send is escalated only after automatic settlement had its chance; a failure at once',async()=>{
+  const recent=new Date(now-10*60_000).toISOString();
+  const x=fixtures([ready('settling',{last_status_at:recent}),ready('rejected',{status:'failed',last_status_at:recent})]);
+  const r=await alertUnknownWhatsAppOutcomes(x.client,{now});
+  assert.equal(r.created,1);
+  assert.equal(x.notices[0].title,unknownWhatsAppReviewTitle('rejected','failed'));
+});
 test('provider result less than 90 seconds old is left alone',async()=>{
   const x=fixtures([ready('fresh',{last_status_at:new Date(now-25_000).toISOString()})]);
   const r=await alertUnknownWhatsAppOutcomes(x.client,{now});

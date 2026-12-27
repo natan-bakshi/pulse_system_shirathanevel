@@ -52,6 +52,7 @@ async function run({approvedChange}){
    };
    if(path.endsWith('eventChangeReconfirmation.ts'))return {isEventChangeStatusReset};
    if(path.endsWith('shared/supplierLocation.ts'))return supplierLocation;
+   if(path.endsWith('/rateLimitRetry.ts'))return {withRateLimitRetry:client=>client};
    throw Error('Unexpected import '+path);
   }});
  const result=await handler({json:async()=>({event:{type:'update',entity_id:SID},

@@ -1,9 +1,10 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.7.0';
+import { withRateLimitRetry } from '../../shared/rateLimitRetry.ts';
 import { getEventDisplayName } from '../../shared/eventName.ts';
 
 Deno.serve(async (req) => {
   try {
-    const base44 = createClientFromRequest(req);
+    const base44 = withRateLimitRetry(createClientFromRequest(req));
     // Ensure the call is coming from an authenticated admin
     const adminUser = await base44.auth.me();
     if (!adminUser || adminUser.role !== 'admin') {

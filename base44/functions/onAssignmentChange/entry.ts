@@ -1,5 +1,6 @@
 import { supplierEventLocation } from '../../shared/supplierLocation.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.6';
+import { withRateLimitRetry } from '../../shared/rateLimitRetry.ts';
 import { formatEventContacts } from '../../shared/eventContacts.ts';
 import {isGreenButtonQaFixtureServicePayload} from '../../shared/greenButtonQaFixture.ts';
 import { createNotificationCore } from '../../shared/notificationCore.ts';
@@ -11,7 +12,7 @@ import { isEventChangeStatusReset } from '../../shared/eventChangeReconfirmation
  */
 Deno.serve(async (req) => {
     try {
-        const base44 = createClientFromRequest(req);
+        const base44 = withRateLimitRetry(createClientFromRequest(req));
         const user = await base44.auth.me();
         
         if (user?.role !== 'admin') {

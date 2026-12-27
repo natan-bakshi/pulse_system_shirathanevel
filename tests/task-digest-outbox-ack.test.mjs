@@ -84,6 +84,7 @@ function harness({channel=['whatsapp'],users=[
      if(path.endsWith('clientReminderLocale.ts'))return {selectClientPaymentReminderCopy:()=>({ready:true,language:'he',title:'',body:'',whatsapp:''})};
      if(path.endsWith('reminderCadence.ts'))return {nextReminderAttempt};
      if(path.endsWith('shared/supplierLocation.ts'))return supplierLocation;
+     if(path.endsWith('/rateLimitRetry.ts'))return {withRateLimitRetry:client=>client};
      throw Error('Unexpected imported module: '+path);
    }
  };

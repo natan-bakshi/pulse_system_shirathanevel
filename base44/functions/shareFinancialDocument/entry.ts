@@ -1,5 +1,6 @@
 import { sendEmailOrDefer } from '../../shared/outboundDelivery.ts';
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.44";
+import { withRateLimitRetry } from '../../shared/rateLimitRetry.ts';
 import { sendWhatsAppText } from "../../shared/whatsappSend.ts";
 import {whatsappEnqueueReceiptState,isWhatsAppEnqueueConfirmed} from "../../shared/whatsappReceipt.ts";
 
@@ -8,7 +9,7 @@ const typeLabels: Record<string, string> = { invoice: "חשבונית מס", rec
 // שיתוף מסמך פיננסי קיים עם הלקוח במייל או בוואטסאפ (קישור ל-PDF שהופק ב-Invoice4U).
 export default async function(req) {
   try {
-    const base44 = createClientFromRequest(req);
+    const base44 = withRateLimitRetry(createClientFromRequest(req));
     const user = await base44.auth.me();
     if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
     if (user.role !== "admin") return Response.json({ error: "Forbidden" }, { status: 403 });

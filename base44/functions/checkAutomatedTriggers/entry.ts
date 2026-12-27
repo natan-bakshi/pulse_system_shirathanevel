@@ -1,5 +1,6 @@
 import { supplierEventLocation } from '../../shared/supplierLocation.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.6';
+import { withRateLimitRetry } from '../../shared/rateLimitRetry.ts';
 import { sendWhatsAppText } from '../../shared/whatsappSend.ts';
 import {automatedWhatsAppKey} from '../../shared/whatsappBusinessKeys.ts';
 import {whatsappEnqueueReceiptState} from '../../shared/whatsappReceipt.ts';
@@ -12,7 +13,7 @@ import { attachOutboxInAppReceipt } from '../../shared/whatsappOutbox.ts';
  */
 Deno.serve(async (req) => {
     try {
-        const base44 = createClientFromRequest(req);
+        const base44 = withRateLimitRetry(createClientFromRequest(req));
         
         console.log('[AutomatedTriggers] Starting check...');
         

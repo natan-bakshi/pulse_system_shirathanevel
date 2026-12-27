@@ -2,12 +2,13 @@ import {leadMutationFields} from '../../shared/leadManagementServer.ts';
 import { afterAgreementChange } from "../../shared/agreementLifecycle.ts";
 import { afterCardRelevantChange } from '../../shared/storedCards.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.46';
+import { withRateLimitRetry } from '../../shared/rateLimitRetry.ts';
 import { prepareEventCancellation } from '../../shared/eventCancellation.ts';
 import { recalculateEventStatus, readAll, parseAssignmentValue } from '../../shared/eventReadiness.ts';
 
 export default Deno.serve(async (req) => {
     try {
-        const base44 = createClientFromRequest(req);
+        const base44 = withRateLimitRetry(createClientFromRequest(req));
         
         // Handle OPTIONS for CORS
         if (req.method === 'OPTIONS') {

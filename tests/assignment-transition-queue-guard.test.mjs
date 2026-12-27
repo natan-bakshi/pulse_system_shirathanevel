@@ -82,6 +82,7 @@ function testHarness(functionName,{mode='notify',failureSupplier='supplier-b',ac
    };
    if(name.endsWith('shared/supplierLocation.ts'))return supplierLocation;
    if(name.endsWith('shared/supplierCancellation.ts'))return supplierCancellation;
+   if(name.endsWith('/rateLimitRetry.ts'))return {withRateLimitRetry:client=>client};
    throw Error('Unexpected import '+name);
   }
  });

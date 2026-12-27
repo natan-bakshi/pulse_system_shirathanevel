@@ -3,6 +3,7 @@ import { getClientContacts } from '../../shared/eventFields.js';
 import { recalculateEventStatus } from '../../shared/eventReadiness.ts';
 import {withLegacySupplierReplyRevisions} from '../../shared/legacySupplierReplyRevisions.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.46';
+import { withRateLimitRetry } from '../../shared/rateLimitRetry.ts';
 import { formatEventContacts } from '../../shared/eventContacts.ts';
 import { getEventDisplayName } from '../../shared/eventName.ts';
 import { createNotificationCore } from '../../shared/notificationCore.ts';
@@ -24,7 +25,7 @@ import { arrivalFingerprint,planEventChangeReconfirmation,closeSupersededAssignm
  */
 Deno.serve(async (req) => {
     try {
-        const base44 = createClientFromRequest(req);
+        const base44 = withRateLimitRetry(createClientFromRequest(req));
 
         const user = await base44.auth.me();
         if (!user || user.role !== 'admin') {

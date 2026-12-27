@@ -5,6 +5,7 @@ import {isWhatsAppEnqueueConfirmed} from './whatsappReceipt.ts';
 import {captureSupplierButtonSnapshot} from './greenSupplierButtonSnapshot.ts';
 import {QUOTE_FIELD,QUOTE_KEYS_FIELD,quoteServiceIds,quoteMessageKeys} from './greenAssignmentQuote.ts';
 import {isSafeTemplateId} from './greenSupplierTemplateButtonsPolicy.ts';
+import {withRateLimitRetry} from './rateLimitRetry.ts';
 import {verifyV2ReminderAckProof,V2_REMINDER_ACK_FEEDBACK_TEXT} from './whatsappV2ReminderAckProof.ts';
 // Security: only backend clients with service-role entity access may enqueue.
 const CONTROL_KEY = 'global';
@@ -50,14 +51,24 @@ async function withEnqueueLock(client:any,run:(lockedControl:any)=>Promise<any>)
   }
 }
 
-export async function readWhatsAppQueueControl(client: any) {
+// Reading by id does not count against the per-minute list allowance, so only
+// the first read of each backend invocation searches for the singleton.
+const controlIds=new WeakMap<object,string>();
+export async function readWhatsAppQueueControl(rawClient: any) {
+  const client=withRateLimitRetry(rawClient);
   if (!client?.asServiceRole?.entities?.WhatsAppQueueControl) {
     throw new Error('WhatsApp queue requires an authenticated backend client');
+  }
+  const known=controlIds.get(client);
+  if(known){
+    const row=await client.asServiceRole.entities.WhatsAppQueueControl.get(known);
+    if(row?.control_key===CONTROL_KEY)return row;
   }
   const items = await client.asServiceRole.entities.WhatsAppQueueControl.filter({ control_key: CONTROL_KEY }, '-created_date', 3);
   if (!Array.isArray(items) || items.length !== 1) {
     throw new Error('WhatsApp queue control is missing or duplicated');
   }
+  if(items[0].id&&typeof client.asServiceRole.entities.WhatsAppQueueControl.get==='function')controlIds.set(client,items[0].id);
   return items[0];
 }
 
@@ -101,11 +112,12 @@ export async function attachOutboxInAppReceipt(client:any,sendResult:any,notific
   return {linked:true,providerAccepted:latest.status==='accepted'};
 }
 
-export async function enqueueWhatsApp(client: any, data: {
+export async function enqueueWhatsApp(rawClient: any, data: {
   chatId: string; messageType: 'text' | 'document'; messageText?: string;
   documentUrl?: string; fileUri?: string; fileName?: string; caption?: string;
   context?: any;
 }, validatedControl:any=null, holdWhileDisabled=false) {
+  const client=withRateLimitRetry(rawClient);
   // The shared send entrypoint already validated this singleton. Reuse it
   // rather than fetching queue settings twice before taking the CAS lock.
   const control = validatedControl || await readWhatsAppQueueControl(client);

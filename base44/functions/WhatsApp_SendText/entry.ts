@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.11';
+import { withRateLimitRetry } from '../../shared/rateLimitRetry.ts';
 import { sendWhatsAppText } from '../../shared/whatsappSend.ts';
 
 /**
@@ -11,7 +12,7 @@ Deno.serve(async (req) => {
             return Response.json({ success: false, error: 'Method not allowed' }, { status: 405 });
         }
 
-        const base44 = createClientFromRequest(req);
+        const base44 = withRateLimitRetry(createClientFromRequest(req));
 
         let user = null;
         try {

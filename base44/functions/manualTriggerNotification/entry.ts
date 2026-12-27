@@ -1,6 +1,7 @@
 import { supplierEventLocation } from '../../shared/supplierLocation.ts';
 import { getClientContacts, getEventContacts } from '../../shared/eventFields.js';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.6';
+import { withRateLimitRetry } from '../../shared/rateLimitRetry.ts';
 import { formatEventContacts } from '../../shared/eventContacts.ts';
 import { createNotificationCore } from '../../shared/notificationCore.ts';
 import { sendWhatsAppText } from '../../shared/whatsappSend.ts';
@@ -31,7 +32,7 @@ Deno.serve(async (req) => {
     };
 
     try {
-        const base44 = createClientFromRequest(req);
+        const base44 = withRateLimitRetry(createClientFromRequest(req));
         const user = await base44.auth.me();
 
         if (!user || user.role !== 'admin') {

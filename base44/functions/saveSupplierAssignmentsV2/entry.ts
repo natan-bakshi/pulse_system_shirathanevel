@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.38';
+import { withRateLimitRetry } from '../../shared/rateLimitRetry.ts';
 import { planAssignmentTransition } from '../../shared/assignmentIntent.ts';
 import { planAssignmentEffectParity } from '../../shared/assignmentEffectParity.ts';
 import { planDurableAssignmentEffectJournal } from '../../shared/assignmentEffectJournal.ts';
@@ -13,7 +14,7 @@ const validId=(v:any)=>typeof v==='string'&&/^[A-Za-z0-9_-]{3,100}$/.test(v);
 Deno.serve(async(req)=>{
   if(req.method!=='POST')return Response.json({success:false,error:'Method not allowed'},{status:405});
   try{
-    const client=createClientFromRequest(req);
+    const client=withRateLimitRetry(createClientFromRequest(req));
     const actor=await client.auth.me().catch(()=>null);
     if(actor?.role!=='admin')return Response.json({success:false,error:'Administrator required'},{status:403});
     const body=await req.json().catch(()=>({}));

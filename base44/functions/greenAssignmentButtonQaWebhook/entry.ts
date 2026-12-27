@@ -1,4 +1,5 @@
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.38';
+import { withRateLimitRetry } from '../../shared/rateLimitRetry.ts';
 import {handleGreenButtonQaWebhook}
  from '../../shared/greenButtonQaWebhookHandler.ts';
 import {recalculateEventStatus}
@@ -13,7 +14,7 @@ import {recalculateEventStatus}
 Deno.serve(async req=>{
  const planned=await handleGreenButtonQaWebhook(req,{
   env:key=>Deno.env.get(key),
-  makeClient:request=>createClientFromRequest(request),
+  makeClient:request=>withRateLimitRetry(createClientFromRequest(request)),
   recalculateEventStatus:(client,eventId)=>
    recalculateEventStatus(client.asServiceRole,eventId)
  });

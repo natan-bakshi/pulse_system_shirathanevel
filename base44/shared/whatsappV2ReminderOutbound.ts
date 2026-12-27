@@ -4,6 +4,7 @@
 // A fresh HMAC snapshot is atomically attached BEFORE any provider attempt.
 // Known 429 retries reuse the same signed snapshot, never regenerate IDs.
 // A signed/started/uncertain job can NEVER silently become plain text.
+import {isProvenUnsentCode} from './whatsappRetryProof.ts';
 import {createV2OpaqueButtonSnapshot,verifyV2OpaqueButtonSnapshot}
  from './whatsappV2OpaqueButtonBridge.ts';
 import {previewGreenSupplierNavigation} from './greenSupplierNavigation.ts';
@@ -75,7 +76,7 @@ export async function prepareGreenV2ReminderWorkerCandidate(input:{
   return null;
  if(existing&&!(
   (job.status==='queued'&&Number(job.attempt_count||0)===0&&!job.send_started_at)||
-  (job.status==='retry_wait'&&job.error_code===429&&
+  (job.status==='retry_wait'&&isProvenUnsentCode(job.error_code)&&
    Number(job.attempt_count||0)>0&&!job.provider_message_id)))
   throw fail('signed_job_retry_requires_review');
  const selection=selectSupplierButtonSnapshot(control,job);

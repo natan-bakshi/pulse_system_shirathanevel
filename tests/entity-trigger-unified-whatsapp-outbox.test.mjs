@@ -100,6 +100,7 @@ function loadTrigger({now='2026-10-19T20:30:00Z',reply,statusCode='',sendError=n
      if(path.endsWith('whatsappReceipt.ts'))return {isWhatsAppEnqueueConfirmed};
      if(path.endsWith('greenButtonQaFixture.ts'))return {isGreenButtonQaFixtureEventPayload,isGreenButtonQaFixtureServicePayload};
      if(path.endsWith('shared/supplierLocation.ts'))return supplierLocation;
+     if(path.endsWith('/rateLimitRetry.ts'))return {withRateLimitRetry:client=>client};
      throw Error('Unexpected import '+path);
    }
  });

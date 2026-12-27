@@ -3,6 +3,7 @@ import { loadMilestonePaymentBalance } from "../../shared/milestonePaymentBalanc
 import { readAll } from "../../shared/eventReadiness.ts";
 import { afterCardRelevantChange } from "../../shared/storedCards.ts";
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.48";
+import { withRateLimitRetry } from '../../shared/rateLimitRetry.ts';
 import { renderClientMessage, sendClientMessage } from "../../shared/clientBillingMessages.ts";
 import {customerBusinessName} from '../../shared/customerMessageTone.ts';
 
@@ -11,7 +12,7 @@ import {customerBusinessName} from '../../shared/customerMessageTone.ts';
 // 2. מבטלת אוטומטית דרישות שפג תוקפן, כדי שלא יצטברו תשלומים "ממתינים" לנצח.
 export default async function(req) {
   try {
-    const base44 = createClientFromRequest(req);
+    const base44 = withRateLimitRetry(createClientFromRequest(req));
     const user = await base44.auth.me();
     if (user?.role !== "admin") return Response.json({ error: "Forbidden" }, { status: 403 });
     const input = await req.json().catch(() => ({}));
