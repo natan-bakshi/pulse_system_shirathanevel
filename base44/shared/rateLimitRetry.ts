@@ -6,7 +6,7 @@
 // A 429 means the platform refused the call before running it, so every
 // operation, writes included, is safe to repeat. After a 5xx or a network
 // error a write may already be stored, so only reads are repeated.
-const MAX_TOTAL_WAIT_MS=65_000;      // The platform window is 60 seconds.
+const MAX_TOTAL_WAIT_MS=65_000;      // The platform window is 60 seconds (seen 2026-12-27).
 const MAX_READ_RETRIES=2;
 const READS=new Set(['get','list','filter','count']);
 const wrapped=new WeakMap<object,any>();
