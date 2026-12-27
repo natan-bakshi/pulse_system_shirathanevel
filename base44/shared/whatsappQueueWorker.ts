@@ -342,7 +342,8 @@ async function deferUnsentJob(db:any,job:any):Promise<boolean> {
     last_status_at:new Date().toISOString()}}));
   return moved?.updated===1;
 }
-async function chooseDueJob(db:any,now:number) {
+// Callers that only act on due work skip the second query with dueOnly.
+async function chooseDueJob(db:any,now:number,dueOnly=false) {
   // MongoDB filters due time before applying a limit, so >100 delayed retries
   // cannot starve a newer immediately due message. All new timestamps are UTC.
   const statuses={ $in:['queued','retry_wait'] };
@@ -350,6 +351,7 @@ async function chooseDueJob(db:any,now:number) {
     status:statuses,available_at:{$lte:new Date(now).toISOString()}
   },'created_date',1);
   if(due.length) return {job:due[0],nextAt:now,pending:true};
+  if(dueOnly)return {job:null,nextAt:Infinity,pending:false};
   const earliest=await db.filter({status:statuses},'available_at',1);
   return {job:null,nextAt:earliest.length?asEpoch(earliest[0].available_at):Infinity,
     pending:earliest.length>0};
@@ -428,11 +430,17 @@ export async function drainWhatsAppOutbox(rawClient:any,opts:any={}) {
   let lastError='';
   try {
     if(checkInFlight)await staleSendingToUnknown(client,Date.now());
+    // The job found before taking the lease, or held during the pacing wait,
+    // is still the oldest due one. Relevance is checked again and the claim
+    // compares its status, so searching for it a second time adds nothing.
+    let nextJob:any=first.job;
     const maxPerRun=Math.max(1,Math.min(30,Number(control.max_messages_per_run)||16));
     while(processed<maxPerRun && Date.now()<deadline-5000) {
       control=await queueStage('control_reload',()=>controls.get(control.id));
       if(control.lease_owner!==token||!control.enabled||control.paused) break;
-      const options=await queueStage('job_selection',()=>chooseDueJob(db.WhatsAppOutbox,Date.now()));
+      const options=nextJob?{job:nextJob,nextAt:0,pending:true}
+        :await queueStage('job_selection',()=>chooseDueJob(db.WhatsAppOutbox,Date.now(),retried===0));
+      nextJob=null;
       if(!options.pending) break;
       if(!options.job) {
         // A short retry scheduled by this very run is worth waiting for.
@@ -518,6 +526,7 @@ export async function drainWhatsAppOutbox(rawClient:any,opts:any={}) {
       // This is the only pacing decision. Idle first message is immediate.
       if(wait>0){
         if(Date.now()+wait>=deadline-5000) break;
+        nextJob=options.job;
         await sleep(wait);continue;
       }
 
@@ -867,7 +876,7 @@ export async function drainWhatsAppOutbox(rawClient:any,opts:any={}) {
       // invoke a successor if due work really remains.
       if(released?.updated===1 && !existing.paused && existing.enabled &&
         !lastError && (processed>0 || !first.job)){
-        const remainder=await queueStage('remaining_query',()=>chooseDueJob(db.WhatsAppOutbox,Date.now()));
+        const remainder=await queueStage('remaining_query',()=>chooseDueJob(db.WhatsAppOutbox,Date.now(),true));
         requestWake=!!remainder.job;
         if(requestWake){
           const wakeAt=new Date(Math.max(Date.now(),asEpoch(existing.wake_requested_at)+1)).toISOString();

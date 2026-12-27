@@ -109,6 +109,25 @@ test('sixteen messages in one minute stay within the allowance, wakes included',
  assert.ok(before+16<=100,'used '+(before+16));
 });
 
+test('the worker searches the queue about once per message',async()=>{
+ const x=fixture();
+ for(let i=0;i<10;i++)await sendWhatsAppText('0501234567','m '+i,x.invocation(),{sourceType:'scheduled_fanout',idempotencyKey:'search-recipient-'+i});
+ const search=x.entities.WhatsAppOutbox.filter;let searches=0;
+ x.entities.WhatsAppOutbox.filter=(...args)=>{searches++;return search(...args);};
+ const result=await drainWhatsAppOutbox(x.invocation(),{wakeReason:'outbox_create',transport:async()=>({messageId:'g'+Math.random()})});
+ assert.equal(result.accepted,10);
+ assert.ok(searches<=12,'searched '+searches+' times');
+});
+test('a message cancelled during the pacing wait is not sent',async()=>{
+ const x=fixture();x.control.green_interval_ms=1000;
+ for(let i=0;i<2;i++)await sendWhatsAppText('0501234567','m '+i,x.invocation(),{sourceType:'scheduled_fanout',idempotencyKey:'cancel-recipient-'+i});
+ const sent=[];
+ await drainWhatsAppOutbox(x.invocation(),{wakeReason:'outbox_create',transport:async job=>{
+  sent.push(job.message_text);setTimeout(()=>{x.jobs[1].status='cancelled';},300);return {messageId:'g'+sent.length};}});
+ assert.deepEqual(sent,['m 0']);
+ assert.equal(x.jobs[1].status,'cancelled');
+});
+
 test('failing to reserve a send slot returns the message to the queue, not to unknown',async()=>{
  const x=fixture();
  await sendWhatsAppText('0501234567','hello',x.invocation(),{sourceType:'scheduled_fanout',idempotencyKey:'slot-failure-1'});
