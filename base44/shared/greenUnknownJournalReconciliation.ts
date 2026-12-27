@@ -19,7 +19,7 @@ const JOURNAL_LAG_MS=180_000;
 const GREEN_API_BASE='https://api.green-api.com';
 // Earlier unresolved messages were already handled by hand (owner, 2026-12-27)
 // and must never be sent by this mechanism.
-const RESEND_SINCE=Date.parse('2026-12-27T15:00:00Z');
+const RESEND_SINCE=Date.parse('2026-12-27T22:00:00Z');
 
 function epoch(value:any):number {
   const parsed=Date.parse(String(value||''));
