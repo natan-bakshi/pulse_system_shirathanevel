@@ -1,5 +1,6 @@
 import { deferOutboundIfRestricted } from '../../shared/outboundDelivery.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.7.0';
+import { withRateLimitRetry } from '../../shared/rateLimitRetry.ts';
 import { getApps, initializeApp, cert, getApp } from 'npm:firebase-admin@12.0.0/app';
 import { getMessaging } from 'npm:firebase-admin@12.0.0/messaging';
 import { sendWhatsAppText } from '../../shared/whatsappSend.ts';
@@ -31,7 +32,7 @@ function initializeFirebaseAdmin() {
 
 Deno.serve(async (req) => {
   try {
-    const base44 = createClientFromRequest(req);
+    const base44 = withRateLimitRetry(createClientFromRequest(req));
     const user = await base44.auth.me();
 
     if (!user || user.role !== 'admin') {

@@ -239,8 +239,8 @@ test('hot-path idempotent enqueue avoids duplicate control reads and redundant C
    sourceType:'assignment_new',idempotencyKey:'canonical:once'
  });
  assert.equal(r.queued,true);
- assert.equal(controlFilters,2,'One control read at route and one at lock acquisition, not three');
- assert.equal(controlGets,0,'Conditional compare-and-swap is enough ownership proof');
+ assert.equal(controlFilters,1,'Only the first control read spends the per-minute list allowance');
+ assert.equal(controlGets,1,'One read by id at lock acquisition; compare-and-swap is enough ownership proof');
  assert.equal(x.jobs.length,1);
 });
 test('confirmed enqueue survives lease-release API failure and deduplicates the next request',async()=>{
@@ -287,8 +287,8 @@ test('enqueue create failure still propagates despite a failing lease cleanup',a
 test('enqueue detects a disable occurring after the caller originally checked the queue',async()=>{
  const x=fixture({selectedProvider:'green'});
  const controls=x.client.asServiceRole.entities.WhatsAppQueueControl;
- const filter=controls.filter;let reads=0;
- controls.filter=async(...args)=>{reads++;if(reads===2)x.control.enabled=false;return filter(...args)};
+ const get=controls.get;
+ controls.get=async(...args)=>{x.control.enabled=false;return get(...args)};
  await assert.rejects(sendWhatsAppText('0501234567','must not queue while disabled',x.client,{
    idempotencyKey:'disabled-during-lock'
  }),/disabled before enqueue/i);

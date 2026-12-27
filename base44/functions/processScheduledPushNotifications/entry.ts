@@ -5,6 +5,7 @@ import {eventReminderWhatsAppKey} from '../../shared/whatsappBusinessKeys.ts';
 import {ownerHeldReminderIncident} from '../../shared/eventReminderIncidentHold.ts';
 import { isMissingAssignmentAlertDue, renderMissingAssignmentAlert } from '../../shared/missingAssignmentAlert.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.38';
+import { withRateLimitRetry } from '../../shared/rateLimitRetry.ts';
 import { formatEventContacts } from '../../shared/eventContacts.ts';
 import { sendWhatsAppText, sendWhatsAppToChat, toChatId } from '../../shared/whatsappSend.ts';
 import { whatsappEnqueueReceiptState, isWhatsAppEnqueueConfirmed } from '../../shared/whatsappReceipt.ts';
@@ -21,7 +22,7 @@ const ONESIGNAL_API_KEY = Deno.env.get('ONESIGNAL_API_KEY');
  */
 Deno.serve(async (req) => {
     try {
-        const base44 = createClientFromRequest(req);
+        const base44 = withRateLimitRetry(createClientFromRequest(req));
         const user = await base44.auth.me();
         
         if (user?.role !== 'admin') {
@@ -410,7 +411,7 @@ async function isConditionStillMet(base44, pending, cache) {
                 // משימות: שלח רק אם המשימה עדיין קיימת ולא הושלמה.
                 if (!pending.related_task_id) return false;
                 let task = null;
-                try { task = await getCached(cache, `task:${pending.related_task_id}`, () => base44.asServiceRole.entities.Task.get(pending.related_task_id)); } catch { return false; }
+                try { task = await getCached(cache, `task:${pending.related_task_id}`, () => base44.asServiceRole.entities.Task.get(pending.related_task_id)); } catch (e) { if (e?.status === 404) return false; throw e; }
                 if (!task) return false;
                 return !task.is_completed;
             }
@@ -419,9 +420,11 @@ async function isConditionStillMet(base44, pending, cache) {
         }
     } catch (e) {
         console.warn(`[ScheduledPush] Condition check error for ${pending.id}:`, e.message);
-        if (pending.condition_type === 'event_still_missing_assignments') throw e;
-        // במקרה ספק - לא שולחים, כדי לא להציף הודעות שגויות
-        return false;
+        // הרשומה שהתנאי תלוי בה נמחקה - אין על מה להזכיר.
+        if (e?.status === 404 && pending.condition_type !== 'event_still_missing_assignments') return false;
+        // תקלה זמנית בקריאה אינה הוכחה שהתזכורת מיותרת: משאירים אותה ממתינה
+        // לריצה הבאה. בעבר היא סומנה כנשלחה והלכה לאיבוד.
+        throw e;
     }
 }
 

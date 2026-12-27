@@ -65,6 +65,7 @@ function fixture({agreement=false,mode='post_charge_v1',documentCreated=false,su
      stats.deliveries++;return {state:'queued_or_sent',channels:['whatsapp']};
     }
    };
+   if(name.endsWith('/rateLimitRetry.ts'))return {withRateLimitRetry:client=>client};
    throw Error('Unexpected import '+name);
   }
  });
@@ -138,6 +139,7 @@ test('successful charge remains paid if invoice API temporarily fails; callback 
    if(name.endsWith('hostedPaymentInvoice.ts'))return {HOSTED_INVOICE_MODE:'post_charge_v1',
     ensureHostedPaymentInvoice:async()=>{throw Error('provider temporary outage');},
     deliverHostedPaymentDocument:async()=>{}};
+   if(name.endsWith('/rateLimitRetry.ts'))return {withRateLimitRetry:client=>client};
    throw Error('Unexpected '+name);
   }
  });

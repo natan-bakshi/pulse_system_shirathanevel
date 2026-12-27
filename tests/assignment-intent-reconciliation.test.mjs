@@ -296,6 +296,7 @@ test('workflow is scoped to assignment intent journal changes only',()=>{
      require:name=>{
        if(name.startsWith('npm:@base44/sdk'))return {createClientFromRequest:()=>client};
        if(name.endsWith('assignmentIntentReconciler.ts'))return {processSupplierAssignmentIntents:async()=>({success:false,reason:'feature_disabled'})};
+       if(name.endsWith('/rateLimitRetry.ts'))return {withRateLimitRetry:value=>value};
        throw Error('Unexpected module');
      }
    });

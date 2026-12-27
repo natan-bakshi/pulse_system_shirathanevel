@@ -88,6 +88,7 @@ test('one optional reminder failure does not block assignment notices; repeated 
      if(path.endsWith('quietHours.ts'))return {resolveNotificationDelay:()=>({shouldDelay:false})};
      if(path.endsWith('greenButtonQaFixture.ts'))return {isGreenButtonQaFixtureEventPayload,isGreenButtonQaFixtureServicePayload};
      if(path.endsWith('shared/supplierLocation.ts'))return supplierLocation;
+     if(path.endsWith('/rateLimitRetry.ts'))return {withRateLimitRetry:client=>client};
      throw Error('Unexpected import '+path);
    }
  });

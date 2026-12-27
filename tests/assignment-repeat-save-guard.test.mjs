@@ -70,6 +70,7 @@ function fixture(){
      if(name.endsWith('quietHours.ts'))return {resolveNotificationDelay:()=>({shouldDelay:false})};
      if(name.endsWith('greenButtonQaFixture.ts'))return {isGreenButtonQaFixtureEventPayload,isGreenButtonQaFixtureServicePayload};
      if(name.endsWith('shared/supplierLocation.ts'))return supplierLocation;
+     if(name.endsWith('/rateLimitRetry.ts'))return {withRateLimitRetry:client=>client};
      throw Error('Unexpected dependency: '+name);
    }
  });

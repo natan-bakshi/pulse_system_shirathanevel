@@ -4,6 +4,7 @@
 // No new provider call, scheduling trigger or polling is introduced here.
 // This bridge prepares the frozen Outbox metadata BEFORE the existing worker
 // claims a rate slot. Its output is a pure provider payload, not an HTTP call.
+import {isProvenUnsentCode} from './whatsappRetryProof.ts';
 import {prepareFutureGreenAssignmentOutbox} from './whatsappInteractivePreparation.ts';
 import {previewGreenInteractiveAssignment,type GreenOutboundPreview} from './greenInteractiveOutbound.ts';
 import {verifyFutureButtonSnapshotMac} from './whatsappButtonBindings.ts';
@@ -39,7 +40,7 @@ type Decision={kind:'legacy';reason:string;job:any;preview:null}|
 const legacy=(job:any,reason:string):Decision=>({kind:'legacy',reason,job,preview:null});
 const blocked=(reason:string)=>Object.assign(new Error(reason),{code:reason});
 function strictRetryReceipt(job:any){
- return job?.status==='retry_wait'&&job?.error_code===429&&
+ return job?.status==='retry_wait'&&isProvenUnsentCode(job?.error_code)&&
   Number.isInteger(Number(job?.attempt_count))&&Number(job.attempt_count)>0&&
   !job?.provider_message_id&&
   job?.provider==='green'&&job?.requested_provider==='green'&&

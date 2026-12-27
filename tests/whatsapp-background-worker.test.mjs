@@ -87,6 +87,7 @@ function fixture({role='admin',enabled=true,paused=false,hasWork=true,telemetryF
         return {success:true,reason:'processed',accepted:1}
        }
      };
+     if(name.endsWith('/rateLimitRetry.ts'))return {withRateLimitRetry:client=>client};
      throw Error('Unexpected worker import: '+name);
    }
  });

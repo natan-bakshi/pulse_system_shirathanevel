@@ -218,6 +218,7 @@ test('dashboard endpoint binds signed-in supplier and ignores client-forged What
      return {kind:'changed',eventId:'event-123',status:payload.newStatus};
     }
    };
+   if(name.endsWith('/rateLimitRetry.ts'))return {withRateLimitRetry:client=>client};
    throw Error('Unexpected import '+name);
   }
  });

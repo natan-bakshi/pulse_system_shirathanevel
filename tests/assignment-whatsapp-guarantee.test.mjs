@@ -50,6 +50,7 @@ function env(overrides={}){
       if(path.endsWith('assignmentWhatsApp.ts'))return {
         assignmentWhatsAppKey,assignmentWhatsAppContext,renderAssignmentWhatsApp,supplierTargetChatId,supplierAssignmentTargetChatId
       };
+      if(path.endsWith('/rateLimitRetry.ts'))return {withRateLimitRetry:client=>client};
       throw Error('Unexpected import '+path);
     }
   });

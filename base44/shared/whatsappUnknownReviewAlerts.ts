@@ -8,6 +8,9 @@
 const OWNER_EMAIL='natib8000@gmail.com';
 const TEMPLATE='WHATSAPP_OUTBOX_REVIEW';
 const MIN_AGE_MS=90_000;
+// The watchdog first settles unknown sends from Green's own records. Alerting
+// earlier would invite a manual resend of a message about to go out by itself.
+const UNKNOWN_MIN_AGE_MS=30*60_000;
 const CLAIM_MS=10*60_000;
 const LOOKBACK_MS=30*24*60*60_000;
 
@@ -30,7 +33,7 @@ export async function alertUnknownWhatsAppOutcomes(client:any,options:any={}){
   const eligible=rows.filter(row=>{
     if(!['unknown','failed'].includes(row.status)||row.archived===true||row.review_alert_sent_at)return false;
     const statusAt=Date.parse(String(row.last_status_at||row.completed_at||row.created_date||''));
-    return Number.isFinite(statusAt) && now-statusAt>=MIN_AGE_MS &&
+    return Number.isFinite(statusAt) && now-statusAt>=(row.status==='unknown'?UNKNOWN_MIN_AGE_MS:MIN_AGE_MS) &&
       now-statusAt<=LOOKBACK_MS;
   }).slice(0,batch);
   if(!eligible.length)return {examined:rows.length,eligible:0,created:0,

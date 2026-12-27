@@ -126,6 +126,7 @@ function server({actor='admin',flag=false,service=initial(),eventStatus='confirm
        ?{allowed:true,reason:'test_bridge_simulated',missingConsumers:[]}
        :assignmentSideEffectsLaunchGate(effects,flags)
      };
+     if(name.endsWith('/rateLimitRetry.ts'))return {withRateLimitRetry:client=>client};
      throw Error('Unexpected import '+name);
    }
  });

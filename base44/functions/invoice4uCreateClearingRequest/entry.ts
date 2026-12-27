@@ -1,5 +1,6 @@
 import { sendEmailOrDefer } from '../../shared/outboundDelivery.ts';
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.48";
+import { withRateLimitRetry } from '../../shared/rateLimitRetry.ts';
 import { invoice4uErrors, invoice4uRequest, invoice4uToken } from "../../shared/invoice4uClient.ts";
 import { calculateEventBalance, calculateProcessingFee } from "../../shared/eventBilling.ts";
 import { HOSTED_INVOICE_MODE } from "../../shared/hostedPaymentInvoice.ts";
@@ -25,7 +26,7 @@ function renderLinkMessage(config, values, language = "he") {
 export default async function(req) {
   let statementClaim=null,statementDb=null;
   try {
-    const base44 = createClientFromRequest(req);
+    const base44 = withRateLimitRetry(createClientFromRequest(req));
     const user = await base44.auth.me();
     if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
     const { eventId, amount, chargeType, payer, description, mode, sendLink, language } = await req.json();

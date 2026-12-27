@@ -62,6 +62,7 @@ function context({actor={role:'admin'},enabled=true,paused=false,heartbeatFails=
     if(name.endsWith('assignmentIntentReconciler.ts'))return {
       sweepPendingSupplierAssignmentIntents:async()=>{workerCalls.push('watchdog-intents');return {processed:0}}
     };
+    if(name.endsWith('/rateLimitRetry.ts'))return {withRateLimitRetry:client=>client};
     throw Error('Unexpected require: '+name);
   }
  });

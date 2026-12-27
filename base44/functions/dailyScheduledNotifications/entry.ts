@@ -2,6 +2,7 @@ import { supplierEventLocation } from '../../shared/supplierLocation.ts';
 import { sendOneSignalOrDefer } from '../../shared/outboundDelivery.ts';
 import { getClientContacts } from '../../shared/eventFields.js';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.25';
+import { withRateLimitRetry } from '../../shared/rateLimitRetry.ts';
 import { formatEventContacts } from '../../shared/eventContacts.ts';
 import { sendWhatsAppText } from '../../shared/whatsappSend.ts';
 import {whatsappEnqueueReceiptState,isWhatsAppEnqueueConfirmed} from '../../shared/whatsappReceipt.ts';
@@ -159,7 +160,7 @@ function getIsraelEventDate(dateStr, timeStr) {
  */
 Deno.serve(async (req) => {
     try {
-        const base44 = createClientFromRequest(req);
+        const base44 = withRateLimitRetry(createClientFromRequest(req));
         const user = await base44.auth.me();
         
         if (user?.role !== 'admin') {

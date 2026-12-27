@@ -1,5 +1,6 @@
 import {reconcileUnknownGreenSends} from '../../shared/greenUnknownJournalReconciliation.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.38';
+import { withRateLimitRetry } from '../../shared/rateLimitRetry.ts';
 import { drainWhatsAppOutbox, reconcileAcceptedWhatsAppMirrors, reconcileAgreementWhatsAppMirrors, reconcileCardSetupWhatsAppMirrors } from '../../shared/whatsappQueueWorker.ts';
 import { sweepPendingSupplierAssignmentIntents } from '../../shared/assignmentIntentReconciler.ts';
 import { reconcileStalledAgreementEnqueues } from '../../shared/agreementQueueReconciler.ts';
@@ -15,7 +16,7 @@ import {greenButtonQaScopedV2Enabled} from '../../shared/greenButtonQaScopedV2.t
 Deno.serve(async (req) => {
   if(req.method!=='POST')return Response.json({success:false,error:'Method not allowed'},{status:405});
   try{
-    const client=createClientFromRequest(req);
+    const client=withRateLimitRetry(createClientFromRequest(req));
     const actor=await client.auth.me().catch(()=>null);
     if(!actor || actor.role!=='admin'){
       return Response.json({success:false,error:'Unauthorized queue worker'},{status:403});
@@ -56,6 +57,11 @@ Deno.serve(async (req) => {
     if(!controlRows[0].enabled || controlRows[0].paused){
       return Response.json({success:true,reason:controlRows[0].paused?'paused':'disabled',sent:0});
     }
+    // During a burst every new message wakes this function. The worker that
+    // holds the lease re-checks the queue when it finishes, so leave at once.
+    if(['outbox_create','continue'].includes(wakeReason)&&controlRows[0].lease_owner&&
+      Date.parse(controlRows[0].lease_until||'')>Date.now())
+      return Response.json({success:true,reason:'busy',sent:0});
     if(wakeReason==='watchdog'&&client.asServiceRole.entities.AppSettings){
       try{
         const {sweepQuotes}=await import('../../shared/quoteFollowup.ts');

@@ -57,6 +57,7 @@ test('assignment trigger uses the same Outbox key while quiet, never a second Pe
      if(path.endsWith('quietHours.ts'))return {resolveNotificationDelay:()=>delay};
      if(path.endsWith('greenButtonQaFixture.ts'))return {isGreenButtonQaFixtureEventPayload,isGreenButtonQaFixtureServicePayload};
      if(path.endsWith('shared/supplierLocation.ts'))return supplierLocation;
+     if(path.endsWith('/rateLimitRetry.ts'))return {withRateLimitRetry:client=>client};
      throw Error('Unexpected dependency '+path);
    }
  });

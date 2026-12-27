@@ -87,6 +87,7 @@ async function invoke(path,payload,{allowEventRead=false}={}){
    if(specifier.startsWith('npm:@base44/sdk'))return {
     createClientFromRequest:()=>sdk
    };
+   if(specifier.endsWith('/rateLimitRetry.ts'))return {withRateLimitRetry:client=>client};
    if(specifier.endsWith('/greenButtonQaFixture.ts'))return fixtureModule;
    if(specifier.endsWith('/identitySync.ts'))return{
     SYNC_ENTITIES:['Supplier','Event'],isValidEntityId:()=>true,

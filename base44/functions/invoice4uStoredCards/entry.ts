@@ -6,6 +6,7 @@ import { chargeContext, authorizeCharge, createChargeNotice } from "../../shared
 import { beginSetup } from "../../shared/storedCardSetup.ts";
 import { afterAgreementChange } from "../../shared/agreementLifecycle.ts";
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.48";
+import { withRateLimitRetry } from '../../shared/rateLimitRetry.ts';
 import { readAll } from "../../shared/eventReadiness.ts";
 import { CardError, money, cardSettings, requireCards, claimCustomer, releaseCustomer, forceReleaseCustomer, safeCard, eventBalance, removeCard, customerEligibility, applyCleanup } from "../../shared/storedCards.ts";
 import { cardAppUrl, providerAccess, providerCall, hasErrors, providerFailure, sha256, isTrue, verifyLog } from "../../shared/storedCardProvider.ts";
@@ -141,7 +142,7 @@ async function callback(req, base44) {
 export default Deno.serve(async req => {
   try {
     if (req.method !== "POST") return Response.json({ error: "Method not allowed" }, { status: 405 });
-    const base44 = createClientFromRequest(req);
+    const base44 = withRateLimitRetry(createClientFromRequest(req));
     if (new URL(req.url).searchParams.has("setup")) return Response.json(await callback(req, base44));
     let user;
     try { user = await base44.auth.me(); } catch { return Response.json({ error: "נדרשת התחברות" }, { status: 401 }); }

@@ -1,5 +1,6 @@
 import {checkAgreementAccess,checkAgreementEntry,otpWindow,quotaMessage} from "../../shared/agreementLink.ts";
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.50";
+import { withRateLimitRetry } from '../../shared/rateLimitRetry.ts';
 import { convert } from "npm:html-to-text@9.0.5";
 import { agreementQuote } from "../../shared/agreementQuote.ts";
 import { getEventContacts } from "../../shared/eventFields.js";
@@ -203,7 +204,7 @@ export default Deno.serve(async req=>{
    if(params.get("kind")!=="signed_quote")return Response.json({error:"Not found"},{status:404});
    const id=params.get("id")||"",proof=params.get("proof")||"";
    if(!/^[a-zA-Z0-9_-]{1,100}$/.test(id)||!/^[a-f0-9]{64}$/.test(proof))return Response.json({error:"Not found"},{status:404});
-   const client=createClientFromRequest(req).asServiceRole;
+   const client=withRateLimitRetry(createClientFromRequest(req)).asServiceRole;
    const a=await client.entities.EventAgreement.get(id).catch(()=>null);
    if(!a?.signed_at||a.signature_hash!==proof||!a.snapshot?.quote_file?.file_uri)return Response.json({error:"Not found"},{status:404});
    const {signed_url}=await client.integrations.Core.CreateFileSignedUrl({file_uri:a.snapshot.quote_file.file_uri,expires_in:300});
@@ -212,7 +213,7 @@ export default Deno.serve(async req=>{
   if(req.method!=="POST")return Response.json({error:"Method not allowed"},{status:405});
   const raw=await req.text();if(raw.length>400000)throw new AgreementError("בקשה גדולה מדי",413);
   const body=JSON.parse(raw),action=body.action;
-  const base44=createClientFromRequest(req),client=base44.asServiceRole;
+  const base44=withRateLimitRetry(createClientFromRequest(req)),client=base44.asServiceRole;
   if(["open","otp","verify","verify_entry","admin_verify","view","sign","token","deposit","choose_deposit_method","document"].includes(action)){
    let a=action==="verify_entry"
     ?await requireEntry(await client.entities.EventAgreement.get(cleanText(body.agreementId,80)).catch(()=>null),body)

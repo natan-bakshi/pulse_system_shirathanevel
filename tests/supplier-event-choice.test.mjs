@@ -145,6 +145,7 @@ function compileEndpoint(file,fixtures){
         pendingApprovalReminderSupplierIds:()=>[]
       };
       if(path.endsWith('shared/supplierLocation.ts'))return supplierLocation;
+      if(path.endsWith('/rateLimitRetry.ts'))return {withRateLimitRetry:client=>client};
       throw Error('Unexpected dependency '+path);
     }
   });

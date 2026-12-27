@@ -40,6 +40,7 @@ function makeHandler({receipt={success:true,queued:true,status:'queued',jobId:'j
      if(name.endsWith('whatsappReceipt.ts'))return {
        whatsappEnqueueReceiptState,isWhatsAppEnqueueConfirmed
      };
+     if(name.endsWith('/rateLimitRetry.ts'))return {withRateLimitRetry:client=>client};
      throw Error('Unexpected import '+name);
    }
  });

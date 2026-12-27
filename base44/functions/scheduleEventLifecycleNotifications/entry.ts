@@ -1,5 +1,6 @@
 import { getClientContacts } from '../../shared/eventFields.js';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.38';
+import { withRateLimitRetry } from '../../shared/rateLimitRetry.ts';
 import { formatEventContacts } from '../../shared/eventContacts.ts';
 import {isGreenButtonQaFixtureEvent} from '../../shared/greenButtonQaFixture.ts';
 
@@ -26,7 +27,7 @@ import {isGreenButtonQaFixtureEvent} from '../../shared/greenButtonQaFixture.ts'
  */
 Deno.serve(async (req) => {
     try {
-        const base44 = createClientFromRequest(req);
+        const base44 = withRateLimitRetry(createClientFromRequest(req));
         const payload = await req.json();
 
         // תמיכה גם בקריאה ישירה (eventId) וגם בטריגר entity automation (event/data)

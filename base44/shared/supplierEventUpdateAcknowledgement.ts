@@ -2,6 +2,7 @@
 // that DO NOT reset supplier statuses. Reuses the existing Green queue,
 // V2 opaque button identity, signed webhook and one durable Outbox CAS.
 // This module cannot update an EventService or a supplier's assignment status.
+import {isProvenUnsentCode} from './whatsappRetryProof.ts';
 import {createV2OpaqueButtonSnapshot,verifyV2OpaqueButtonSnapshot,
  resolveAuthenticatedV2GreenButton} from './whatsappV2OpaqueButtonBridge.ts';
 import {parseGreenButtonSelection} from './greenInteractiveCallback.ts';
@@ -75,7 +76,7 @@ export async function prepareEventUpdateAcknowledgement(input:{
   throw fail('already_attempted');
  if(existing&&!(
   (job.status==='queued'&&Number(job.attempt_count||0)===0&&!job.send_started_at)||
-  (job.status==='retry_wait'&&job.error_code===429&&
+  (job.status==='retry_wait'&&isProvenUnsentCode(job.error_code)&&
    Number(job.attempt_count||0)>0&&!job.provider_message_id)))
   throw fail('ambiguous_retry');
  const meta=metadata(job,config.senderAccountId);

@@ -31,6 +31,7 @@ function harness(pushResult){
    require:name=>{
      if(name.startsWith('npm:@base44/sdk'))return {createClientFromRequest:()=>client};
      if(name.endsWith('eventName.ts'))return {getEventDisplayName:()=> 'Sample'};
+     if(name.endsWith('/rateLimitRetry.ts'))return {withRateLimitRetry:client=>client};
      throw Error('Unexpected require '+name);
    }
  });

@@ -176,6 +176,7 @@ test('dashboard endpoint dispatches only committed supplier rejection, including
     }
    };
    if(name.endsWith('shared/supplierLocation.ts'))return supplierLocation;
+   if(name.endsWith('/rateLimitRetry.ts'))return {withRateLimitRetry:client=>client};
    throw Error('Unexpected import '+name);
   }
  });
@@ -231,6 +232,7 @@ test('legacy EventService workflow never mistakes historical supplier-decline fl
     isEventChangeStatusReset:()=>false
    };
    if(name.endsWith('shared/supplierLocation.ts'))return supplierLocation;
+   if(name.endsWith('/rateLimitRetry.ts'))return {withRateLimitRetry:client=>client};
    throw Error('Unexpected import '+name);
   }
  });

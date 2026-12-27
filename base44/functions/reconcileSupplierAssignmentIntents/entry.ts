@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.38';
+import { withRateLimitRetry } from '../../shared/rateLimitRetry.ts';
 import { processSupplierAssignmentIntents } from '../../shared/assignmentIntentReconciler.ts';
 
 // Durable assignment-intent reconciliation. A disabled feature flag returns
@@ -7,7 +8,7 @@ import { processSupplierAssignmentIntents } from '../../shared/assignmentIntentR
 Deno.serve(async(req)=>{
   if(req.method!=='POST')return Response.json({success:false,error:'Method not allowed'},{status:405});
   try{
-    const client=createClientFromRequest(req);
+    const client=withRateLimitRetry(createClientFromRequest(req));
     const actor=await client.auth.me().catch(()=>null);
     if(actor?.role!=='admin')return Response.json({success:false,error:'Administrator required'},{status:403});
     const body=await req.json().catch(()=>({}));

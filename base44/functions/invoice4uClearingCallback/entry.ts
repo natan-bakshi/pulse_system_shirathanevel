@@ -2,13 +2,14 @@ import { afterAgreementChange } from "../../shared/agreementLifecycle.ts";
 import { completeAgreementDeposit } from "../../shared/agreementDeposit.ts";
 import { afterCardRelevantChange } from "../../shared/storedCards.ts";
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.44";
+import { withRateLimitRetry } from '../../shared/rateLimitRetry.ts';
 import { notifyAdminsClearingResult } from "../../shared/billingNotifications.ts";
 import { renderClientMessage, sendClientMessage } from "../../shared/clientBillingMessages.ts";
 import { ensureHostedPaymentInvoice, deliverHostedPaymentDocument, HOSTED_INVOICE_MODE } from "../../shared/hostedPaymentInvoice.ts";
 
 export default async function(req) {
   try {
-    const base44 = createClientFromRequest(req);
+    const base44 = withRateLimitRetry(createClientFromRequest(req));
     let token = new URL(req.url).searchParams.get("token");
     // Invoice4U שולח form-data עם שדה Data, אך יש חשבונות ששולחים JSON ישר.
     const contentType = req.headers.get("content-type") || "";

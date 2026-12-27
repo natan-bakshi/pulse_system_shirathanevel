@@ -2,6 +2,8 @@ import { assertHolyDaySendAllowed, resolveHolyDayDelay } from './quietHours.ts';
 // Common WhatsApp entry point. All business callers enqueue; only the outbox worker
 // may invoke sendWhatsAppTransport. No message-type-specific delay/retry here.
 import { sanitizeText, LIMITS, PULSE_ORIGIN } from './notificationValidation.ts';
+import {withRateLimitRetry} from './rateLimitRetry.ts';
+import {markNotAttempted} from './whatsappRetryProof.ts';
 import {agreementEntryToken} from './agreementLink.ts';
 import {digest} from './agreementRules.ts';
 import { sendWasenderTextToChat, sendWasenderDocumentToChat } from './wasenderSend.ts';
@@ -18,7 +20,9 @@ import {resolvePendingReminderGreenQuote} from './greenPendingReminderQuote.ts';
 import {QUOTE_FIELD,QUOTE_KEYS_FIELD,resolveMessageQuote} from './greenAssignmentQuote.ts';
 
 const GREEN_API_BASE = 'https://api.green-api.com';
-const REQUEST_TIMEOUT_MS = 15000;
+// Green usually answers within a second but has taken 8 seconds and more under
+// load. Giving up early leaves a message whose outcome nobody knows.
+const REQUEST_TIMEOUT_MS = 30000;
 // Keep optional quotation from monopolizing the central queue lease.
 // Fast plain-text fallback is preferred over delaying all recipients.
 const QUOTE_JOURNAL_TIMEOUT_MS = 1800;
@@ -62,7 +66,8 @@ function requireBackend(client) {
 // Migration guard: while the queue flag is disabled in production, keep the
 // previously working direct transport available. Once enabled, NO producer
 // calls a provider, and all messages enter the durable global queue.
-async function routeWhatsApp(client, entry) {
+async function routeWhatsApp(rawClient, entry) {
+  const client=withRateLimitRetry(rawClient);
   const control=await readWhatsAppQueueControl(client);
   if(control.enabled) return enqueueWhatsApp(client, entry, control);
   if(resolveHolyDayDelay().shouldDelay) return enqueueWhatsApp(client, entry, control, true);
@@ -214,7 +219,18 @@ async function resolvedQuote(client,job,provider){
 }
 
 // Queue-worker-only transport. Never call from business functions/endpoints.
+// Every error raised by a provider request states whether the outcome is
+// certain. An error without that statement came from the preparation before
+// the request (database, file link, settings), so nothing was sent.
 export async function sendWhatsAppTransport(job, provider, client,
+ interactivePreview = null, expectedOfficeNumber = '') {
+  try{return await dispatchWhatsApp(job,provider,client,interactivePreview,expectedOfficeNumber);}
+  catch(error){
+    if(error&&typeof error==='object'&&error.deliveryUncertain===undefined&&!error.outboundDeferredUntil)markNotAttempted(error);
+    throw error;
+  }
+}
+async function dispatchWhatsApp(job, provider, client,
  interactivePreview = null, expectedOfficeNumber = '') {
   assertHolyDaySendAllowed();
   const chatId = validatedChatId(job.chat_id);
@@ -233,7 +249,7 @@ export async function sendWhatsAppTransport(job, provider, client,
       const signed = await client.asServiceRole.integrations.Core.CreateFileSignedUrl({
         file_uri:job.file_uri,expires_in:300
       });
-      if (!signed?.signed_url) throw invalidInput('Could not prepare document link');
+      if (!signed?.signed_url) throw new Error('Could not prepare document link');
       fileUrl = validatedUrl(signed.signed_url);
     } else fileUrl = validatedUrl(job.document_url);
     if (provider === 'wasender') {

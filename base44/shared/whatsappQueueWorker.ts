@@ -11,6 +11,8 @@ import {prepareEventUpdateAcknowledgement,eventUpdateSupplierAssigned} from './s
 import {QUOTE_FIELD} from './greenAssignmentQuote.ts';
 import {isEventChangeReconfirmationOutbox} from './eventChangeReconfirmation.ts';
 import {readAssignmentIntents} from './assignmentIntent.ts';
+import {isTransientDatabaseError,withRateLimitRetry} from './rateLimitRetry.ts';
+import {NOT_SENT_CODE,PROVEN_UNSENT_MAX_ATTEMPTS,notSentRetryDelayMs,provesNotSent} from './whatsappRetryProof.ts';
 
 const MAX_RUNTIME_MS = 45_000;       // Conservative bounded worker runtime.
 const LEASE_MS = 120_000;           // Longer than one worker, recovered by watchdog.
@@ -19,7 +21,8 @@ async function queueStage<T>(name:string,operation:()=>Promise<T>):Promise<T>{
   try{return await operation();}
   catch(error){
     console.error('[WhatsAppOutbox] stage='+name,'cause=',error instanceof Error?error.name:'unknown');
-    throw Object.assign(new Error('Central WhatsApp queue failed at '+name),{queuePhase:name,originalName:error instanceof Error?error.name:'unknown'});
+    throw Object.assign(new Error('Central WhatsApp queue failed at '+name),{queuePhase:name,
+      originalName:error instanceof Error?error.name:'unknown',transientDatabase:isTransientDatabaseError(error)});
   }
 }
 function asEpoch(value: any): number {
@@ -60,6 +63,13 @@ export function providerIntervalMs(control: any, provider: string): number {
 }
 export function classifyWhatsAppError(error: any, attempt: number, maxAttempts = 3, now = Date.now()) {
   const code=Number(error?.errorCode || 0);
+  // The message certainly never left: sending the same job again is safe.
+  if(provesNotSent(error)){
+    if(attempt<PROVEN_UNSENT_MAX_ATTEMPTS)return {status:'retry_wait',code:NOT_SENT_CODE,
+      retryAt:new Date(now+notSentRetryDelayMs(attempt)).toISOString(),
+      reason:'Message did not reach the provider - scheduled for central retry'};
+    return {status:'failed',code:code||NOT_SENT_CODE,retryAt:'',reason:'Message could not reach the provider after repeated attempts'};
+  }
   if(error?.deliveryUncertain === true || code===408 || code>=500 || (!code && error?.errorCode !== 400)) {
     return {status:'unknown',code:code||502,retryAt:'',reason:'Provider outcome unknown: manual verification required'};
   }
@@ -322,7 +332,18 @@ async function isStillRelevant(client:any,job:any):Promise<boolean> {
     throw new Error('Could not validate current assignment before WhatsApp dispatch');
   }
 }
-async function chooseDueJob(db:any,now:number) {
+// A database hiccup while preparing a message is not a reason to give it up.
+// Nothing was sent, so keep the job as it was and look at it again shortly.
+async function deferUnsentJob(db:any,job:any):Promise<boolean> {
+  const moved=await queueStage('unsent_job_defer',()=>db.WhatsAppOutbox.updateMany({
+    id:job.id,status:job.status,attempt_count:job.attempt_count??null
+  },{$set:{available_at:new Date(Date.now()+15_000).toISOString(),
+    last_error:'Database temporarily unavailable; no send attempted',
+    last_status_at:new Date().toISOString()}}));
+  return moved?.updated===1;
+}
+// Callers that only act on due work skip the second query with dueOnly.
+async function chooseDueJob(db:any,now:number,dueOnly=false) {
   // MongoDB filters due time before applying a limit, so >100 delayed retries
   // cannot starve a newer immediately due message. All new timestamps are UTC.
   const statuses={ $in:['queued','retry_wait'] };
@@ -330,6 +351,7 @@ async function chooseDueJob(db:any,now:number) {
     status:statuses,available_at:{$lte:new Date(now).toISOString()}
   },'created_date',1);
   if(due.length) return {job:due[0],nextAt:now,pending:true};
+  if(dueOnly)return {job:null,nextAt:Infinity,pending:false};
   const earliest=await db.filter({status:statuses},'available_at',1);
   return {job:null,nextAt:earliest.length?asEpoch(earliest[0].available_at):Infinity,
     pending:earliest.length>0};
@@ -361,7 +383,8 @@ export async function persistWhatsAppProviderOutcome(outbox:any,job:any,patch:an
   return false;
 }
 
-export async function drainWhatsAppOutbox(client:any,opts:any={}) {
+export async function drainWhatsAppOutbox(rawClient:any,opts:any={}) {
+  const client=withRateLimitRetry(rawClient);
   const db=client?.asServiceRole?.entities;
   if(!db) throw new Error('A backend service client is required');
   const controls=db.WhatsAppQueueControl;
@@ -373,6 +396,11 @@ export async function drainWhatsAppOutbox(client:any,opts:any={}) {
     : await queueStage('control_read',()=>readWhatsAppQueueControl(client));
   if(!control.enabled) return {success:true,reason:'disabled',sent:0};
   if(control.paused) return {success:true,reason:'paused',sent:0};
+  // Every message created during a burst wakes a worker. The one that holds
+  // the lease re-checks the queue after releasing it, so the others leave
+  // here instead of spending the shared database allowance.
+  if(opts.wakeReason!=='watchdog'&&control.lease_owner&&asEpoch(control.lease_until)>Date.now())
+    return {success:true,reason:'busy',sent:0};
   const first=await queueStage('due_job_query',()=>chooseDueJob(db.WhatsAppOutbox,Date.now()));
   // On the hot CREATE path, due work can be dispatched without scanning
   // every in-flight record. Stale sends are still inspected on each watchdog
@@ -402,13 +430,22 @@ export async function drainWhatsAppOutbox(client:any,opts:any={}) {
   let lastError='';
   try {
     if(checkInFlight)await staleSendingToUnknown(client,Date.now());
+    // The job found before taking the lease, or held during the pacing wait,
+    // is still the oldest due one. Relevance is checked again and the claim
+    // compares its status, so searching for it a second time adds nothing.
+    let nextJob:any=first.job;
     const maxPerRun=Math.max(1,Math.min(30,Number(control.max_messages_per_run)||16));
     while(processed<maxPerRun && Date.now()<deadline-5000) {
       control=await queueStage('control_reload',()=>controls.get(control.id));
       if(control.lease_owner!==token||!control.enabled||control.paused) break;
-      const options=await queueStage('job_selection',()=>chooseDueJob(db.WhatsAppOutbox,Date.now()));
+      const options=nextJob?{job:nextJob,nextAt:0,pending:true}
+        :await queueStage('job_selection',()=>chooseDueJob(db.WhatsAppOutbox,Date.now(),retried===0));
+      nextJob=null;
       if(!options.pending) break;
       if(!options.job) {
+        // A short retry scheduled by this very run is worth waiting for.
+        const soon=options.nextAt-Date.now();
+        if(retried>0&&soon>-2000&&soon<=6000&&Date.now()+soon<deadline-5000){await sleep(Math.max(50,soon));continue;}
         // Future-only jobs cannot hold the GLOBAL worker lease for up to
         // 45 seconds and block a newly created urgent message. Release now;
         // the existing watchdog resumes scheduled jobs when due.
@@ -489,6 +526,7 @@ export async function drainWhatsAppOutbox(client:any,opts:any={}) {
       // This is the only pacing decision. Idle first message is immediate.
       if(wait>0){
         if(Date.now()+wait>=deadline-5000) break;
+        nextJob=options.job;
         await sleep(wait);continue;
       }
 
@@ -551,7 +589,11 @@ export async function drainWhatsAppOutbox(client:any,opts:any={}) {
           candidate=await queueStage('interactive_pre_dispatch',()=>
             prepareGreenInteractiveWorkerCandidate(client,options.job,provider,
               control,opts.interactiveConfig));
-        }catch{
+        }catch(error){
+          if(error?.transientDatabase){
+            if(!await deferUnsentJob(db,options.job)){lastError='Interactive job could not be deferred';break;}
+            processed++;retried++;continue;
+          }
           // No provider attempt has occurred. Quarantine ONLY this job;
           // leave other suppliers/invoices free to drain normally.
           const refused=await queueStage('interactive_pre_dispatch_hold',()=>
@@ -586,8 +628,14 @@ export async function drainWhatsAppOutbox(client:any,opts:any={}) {
       const quotedEventUpdate=candidate.kind==='legacy'&&
         options.job.source_type==='event_update'&&!!options.job[QUOTE_FIELD]?.length;
       if(quotedEventUpdate){
-        const assigned=await queueStage('event_update_supplier_check',()=>
-          eventUpdateSupplierAssigned(client,options.job)).catch(()=>false);
+        let assigned=false,transient=false;
+        try{assigned=await queueStage('event_update_supplier_check',()=>
+          eventUpdateSupplierAssigned(client,options.job));}
+        catch(error){transient=error?.transientDatabase===true;}
+        if(transient){
+          if(!await deferUnsentJob(db,options.job)){lastError='Event update could not be deferred';break;}
+          processed++;retried++;continue;
+        }
         if(!assigned){
           const held=await queueStage('event_update_supplier_hold',()=>
             db.WhatsAppOutbox.updateMany({
@@ -620,7 +668,11 @@ export async function drainWhatsAppOutbox(client:any,opts:any={}) {
               client,job:options.job,provider,control,
               config:opts.interactiveConfig
             }));
-        }catch{
+        }catch(error){
+          if(error?.transientDatabase){
+            if(!await deferUnsentJob(db,options.job)){lastError='Event update could not be deferred';break;}
+            processed++;retried++;continue;
+          }
           const held=await queueStage('event_update_ack_hold',()=>
             db.WhatsAppOutbox.updateMany({
               id:options.job.id,status:options.job.status,
@@ -645,7 +697,11 @@ export async function drainWhatsAppOutbox(client:any,opts:any={}) {
               config:opts.reminderV2Config
             }));
           if(prepared)candidate=prepared;
-        }catch{
+        }catch(error){
+          if(error?.transientDatabase){
+            if(!await deferUnsentJob(db,options.job)){lastError='Reminder could not be deferred';break;}
+            processed++;retried++;continue;
+          }
           const held=await queueStage('v2_reminder_pre_dispatch_hold',()=>
             db.WhatsAppOutbox.updateMany({
               id:options.job.id,status:options.job.status,
@@ -719,18 +775,22 @@ export async function drainWhatsAppOutbox(client:any,opts:any={}) {
         transport_started_at:'',transport_finished_at:'',last_status_at:startedAt
       }}));
       if(jobClaim?.updated!==1)continue;  // Another worker already processed it.
+      // A failure here happens before the provider call. Treat it as a lost
+      // slot, so the job returns to the queue instead of being stranded in
+      // 'sending' and later reported as an unknown delivery.
       const timeSlot=await queueStage('rate_slot_claim',()=>controls.updateMany({id:control.id,lease_owner:token},{$set:{
+        lease_until:new Date(Date.now()+LEASE_MS).toISOString(),
         last_dispatched_at:startedAt,last_provider:provider,
         [provider==='green'?'last_green_dispatched_at':'last_wasender_dispatched_at']:startedAt,
         next_allowed_at:new Date(Date.now()+intervalMs).toISOString(),last_worker_at:startedAt
-      }}));
+      }})).catch(()=>null);
       if(timeSlot?.updated!==1) {
         await db.WhatsAppOutbox.updateMany({id:job.id,status:'sending',lease_token:token},{$set:{
           status:['interactive','reminder_v2','event_update_ack'].includes(candidate.kind)?job.status:'queued',
           send_started_at:['interactive','reminder_v2','event_update_ack'].includes(candidate.kind)?job.send_started_at||'':'',
           ...(['interactive','reminder_v2','event_update_ack'].includes(candidate.kind)?{attempt_count:job.attempt_count||0}:{})
         }});
-        lastError='Lost WhatsApp worker lease before dispatch';
+        lastError='WhatsApp worker could not reserve a send slot; job returned to the queue';
         break;
       }
       processed++;
@@ -816,7 +876,7 @@ export async function drainWhatsAppOutbox(client:any,opts:any={}) {
       // invoke a successor if due work really remains.
       if(released?.updated===1 && !existing.paused && existing.enabled &&
         !lastError && (processed>0 || !first.job)){
-        const remainder=await queueStage('remaining_query',()=>chooseDueJob(db.WhatsAppOutbox,Date.now()));
+        const remainder=await queueStage('remaining_query',()=>chooseDueJob(db.WhatsAppOutbox,Date.now(),true));
         requestWake=!!remainder.job;
         if(requestWake){
           const wakeAt=new Date(Math.max(Date.now(),asEpoch(existing.wake_requested_at)+1)).toISOString();
