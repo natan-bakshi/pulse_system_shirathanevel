@@ -26,6 +26,8 @@ import { closingClauses, withoutCardClauses, mentionsExceptionalCharges } from "
 import { reminderTime } from "../../shared/agreementReminderTime.ts";
 import { milestoneEditPreview, updateAgreementMilestones } from "../../shared/agreementMilestoneChanges.ts";
 import { effectiveDeposit, effectiveMilestones } from "../../shared/agreementRules.ts";
+import {documentIdentity,recordSignerIdentity} from "../../shared/clientIdentity.ts";
+import {normalizeIdentity,signerIdentityMessage} from "../../shared/clientIdentityRules.js";
 const APP="https://pulse-system.base44.app";
 const textFromHtml=html=>convert(String(html||"").replace(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi,(full,attrs,label)=>{
   const href=attrs.match(/\bhref\s*=\s*(["'])(https?:\/\/[^"']+)\1/i)?.[2];
@@ -167,11 +169,13 @@ async function createDeposit(client,a,config){
  if(environment==="qa" && event.stored_card_qa_only!==true)throw new AgreementError("תשלום בדיקה מותר רק באירוע טסט",409);
  if(!Number(config.invoice4u_clearing_company_type))throw new AgreementError("חסר סוג חברת סליקה",503);
  if(!key)throw new AgreementError("לא הוגדר מפתח לסביבת התשלום",503);
+ // Agreements signed before identity numbers were collected may have none; do not block their deposit.
+ const identity=await documentIdentity(client.entities,{event,payer:{name:a.signature?.name||a.recipient_name,phone:a.recipient_phone}});
  const fee=calculateProcessingFee(a.snapshot.fee_config,amount),total=roundMoney(amount+fee.amount),cb=crypto.randomUUID()+crypto.randomUUID();
  const payment=await reserveHostedPayment(client,event,config,amount,f.currency,()=>client.entities.Payment.create({
   event_id:event.id,agreement_id:a.id,agreement_environment:environment,agreement_verified:false,
   amount,currency:f.currency,payment_date:new Date().toISOString().slice(0,10),payment_method:"credit_card",payment_status:"pending",clearing_method:"hosted_page",charge_type:"advance",
-  processing_fee_amount:fee.amount,payer_name:a.recipient_name,payer_phone:a.recipient_phone,payer_email:a.recipient_email||"",invoice4u_callback_token:cb,document_language:a.signature?.language||a.snapshot.form_language||"he",is_interested_in_invoice:true,is_payment_link:false,notes:"מקדמה לפי הסכם "+a.id,
+  processing_fee_amount:fee.amount,payer_name:a.recipient_name,payer_phone:a.recipient_phone,payer_email:a.recipient_email||"",...(identity?{payer_identifier:identity.number,payer_identifier_type:identity.type}:{}),invoice4u_callback_token:cb,document_language:a.signature?.language||a.snapshot.form_language||"he",is_interested_in_invoice:true,is_payment_link:false,notes:"מקדמה לפי הסכם "+a.id,
   auto_invoice_mode:HOSTED_INVOICE_MODE,invoice_environment:environment,invoice_issuance_state:"pending",invoice_vat_percent:Number(config.vat_rate)||18,
   invoice_charge_label:(a.signature?.language==="en"?"Advance payment for ":"מקדמה עבור ")+event.event_name,
   invoice_fee_label:a.signature?.language==="en"?"Processing fee":(fee.label||"עמלת סליקה")
@@ -284,7 +288,14 @@ export default Deno.serve(async req=>{
      if(language==="en"&&!a.snapshot.translations?.en?.terms)throw new AgreementError("English terms have not been configured for this agreement",409);
      const accepted=Object.fromEntries(a.snapshot.clauses.map(c=>[c.code,body.accepted?.[c.code]===true]));
      if(Object.values(accepted).some(v=>!v))throw new AgreementError("נדרש אישור נפרד לכל סעיף");
-     const signature={...sig,language,accepted,verified_at:a.verified_at,ip:cleanText(req.headers.get("x-forwarded-for")?.split(",")[0]||req.headers.get("x-real-ip"),100),user_agent:cleanText(req.headers.get("user-agent"),500),session_fingerprint:a.session_hash};
+     const identity=normalizeIdentity(body.id_number,body.id_type==="passport"?"passport":"il");
+     if(!identity)throw new AgreementError(signerIdentityMessage);
+     const signedEvent=await client.entities.Event.get(a.event_id);
+     if(!signedEvent)throw new AgreementError("האירוע לא נמצא",404);
+     // Stored first: a signature is never saved without its identity number. The signature
+     // itself, which is backed up and copied to the customer, keeps only the last digits.
+     await recordSignerIdentity(client.entities,signedEvent,{name:sig.name,phone:a.recipient_phone},identity,a.id);
+     const signature={...sig,id_type:identity.type,id_last4:identity.number.slice(-4),language,accepted,verified_at:a.verified_at,ip:cleanText(req.headers.get("x-forwarded-for")?.split(",")[0]||req.headers.get("x-real-ip"),100),user_agent:cleanText(req.headers.get("user-agent"),500),session_fingerprint:a.session_hash};
      const signedAt=new Date().toISOString();
      a=await client.entities.EventAgreement.update(a.id,{signature,signature_hash:await digest(canonical({signature,content_hash:a.content_hash,signed_at:signedAt})),signed_at:signedAt,state:"signed",link_hash:"",otp_hash:"",pdf_state:"pending"});
      await audit(client,a,"signed","customer",{content_hash:a.content_hash,signature_hash:a.signature_hash});

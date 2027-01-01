@@ -1,4 +1,6 @@
 import React, { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { base44 } from "@/api/base44Client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -7,12 +9,16 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { Plus, Trash2, CreditCard } from "lucide-react";
 import { getCurrencySymbol, getEffectiveCurrency, convertCurrency } from "@/components/utils/currencyUtils";
+import CashWarning from "@/components/billing/CashWarning";
 import { format } from "date-fns";
 import { he } from "date-fns/locale";
 import {useLanguage} from '@/i18n/LanguageProvider';
 
 export default function PaymentManager({ payments = [], onPaymentsChange, isReadOnly = false, eventPrimaryCurrency = 'ILS', exchangeRate = 3.6 }) {
   const {t: uiTranslate}=useLanguage();
+  // Shared cache with the rest of the screens; a failed read only hides the cash reminder.
+  const { data: settingRows } = useQuery({ queryKey: ['appSettings'], queryFn: () => base44.entities.AppSettings.list(), enabled: !isReadOnly, staleTime: 5 * 60 * 1000 });
+  const settings = settingRows && Object.fromEntries(settingRows.map(row => [row.setting_key, row.setting_value]));
   const [localPayments, setLocalPayments] = useState(payments);
 
   const addPayment = () => {
@@ -189,6 +195,8 @@ export default function PaymentManager({ payments = [], onPaymentsChange, isRead
             <p className="text-center text-gray-500 py-4">{uiTranslate("לא נוספו תשלומים")}</p>
           )}
           
+          {!isReadOnly && settings && <CashWarning payments={localPayments} currency={eventPrimaryCurrency} settings={settings} />}
+
           {localPayments.length > 0 && (
             <div className="border-t pt-4">
               <div className="flex justify-between items-center font-bold text-lg">

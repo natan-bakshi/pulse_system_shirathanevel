@@ -32,6 +32,7 @@ import { getCurrencySymbol } from "@/components/utils/currencyUtils";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { QuoteTemplate } from "@/entities/QuoteTemplate";
 import OrganizerTypeSelector from "@/components/quotes/OrganizerTypeSelector";
+import ContactIdentity, { useContactIdentities } from '../event-details/ContactIdentity';
 import OrganizerContactsSection from "./OrganizerContactsSection";
 import DynamicEventFieldsSection from "./DynamicEventFieldsSection";
 import { Switch } from "@/components/ui/switch";
@@ -43,6 +44,7 @@ import { useOrganizerConfig } from "@/hooks/useOrganizerConfig";
 import {useLanguage} from '@/i18n/LanguageProvider';
 
 export default function EventForm({ isOpen, onClose, onSave, event, initialDate }) {
+  const identities = useContactIdentities(event?.id, isOpen);
   const {t: uiTranslate,dir}=useLanguage();
   const {cancelEvent,cancellationDialog}=useEventCancellation();
   const leadCache=useQueryClient();
@@ -844,6 +846,7 @@ for (const serviceItem of servicesForSave) {
             onChange={contacts => setFormData(prev => ({ ...prev, parents: contacts }))}
             config={{ ...organizerContactsConfig, label: getField(organizerEventFields, 'parents')?.name || organizerContactsConfig.label }}
             disabled={isSaving || configLoading}
+            renderContactExtra={contact => <ContactIdentity eventId={event?.id} contact={contact} identities={identities} />}
           />}
 
           {getField(organizerEventFields, "schedule") && <div className="p-3 sm:p-6 border rounded-lg bg-gray-50/80">

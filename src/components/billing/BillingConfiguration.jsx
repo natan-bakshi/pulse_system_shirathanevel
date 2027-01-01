@@ -11,9 +11,11 @@ import BillingLifecycleSettings from "@/components/billing/BillingLifecycleSetti
 import { StoredCardSettings } from "@/components/billing/StoredCards";
 
 import ClosingSettings, { closingDefaults } from "./ClosingSettings";
+import BillingIdentityRules from "./BillingIdentityRules";
+import { identityRuleDefaults, validMinimum } from "../../../base44/shared/clientIdentityRules.js";
 import {useLanguage} from '@/i18n/LanguageProvider';
 
-const defaults = { billing_fallback_email: "", company_bank_details: "", company_bank_details_en: "", ...closingDefaults, stored_cards_enabled: "false", stored_cards_env: "qa", stored_cards_cleanup: "off", invoice4u_env: "qa", invoice4u_branch_id: "", invoice4u_clearing_company_type: "", default_document_type: "invoice_receipt", default_language: "he", default_tax_included: "true", default_subject: "", default_subject_en: "", default_email_comment: "", owner_copy_email: "", processing_fee_enabled: "false", processing_fee_type: "percent", processing_fee_value: "0", processing_fee_label: "עמלת סליקה", default_advance_amount: "2500", default_advance_percent: "20", client_clearing_allowed: "false", manual_payment_invoice_enabled: "false", payment_link_message_template: "", payment_link_message_template_en: "", processing_fee_label_en: "Processing fee", default_email_comment_en: "", payment_link_expiry_days: "14", payment_link_reminder_days: "3", client_payment_receipt_enabled: "true", payment_receipt_message_template: "", payment_receipt_message_template_en: "", payment_link_reminder_template: "", payment_link_reminder_template_en: "" };
+const defaults = { ...identityRuleDefaults, billing_fallback_email: "", company_bank_details: "", company_bank_details_en: "", ...closingDefaults, stored_cards_enabled: "false", stored_cards_env: "qa", stored_cards_cleanup: "off", invoice4u_env: "qa", invoice4u_branch_id: "", invoice4u_clearing_company_type: "", default_document_type: "invoice_receipt", default_language: "he", default_tax_included: "true", default_subject: "", default_subject_en: "", default_email_comment: "", owner_copy_email: "", processing_fee_enabled: "false", processing_fee_type: "percent", processing_fee_value: "0", processing_fee_label: "עמלת סליקה", default_advance_amount: "2500", default_advance_percent: "20", client_clearing_allowed: "false", manual_payment_invoice_enabled: "false", payment_link_message_template: "", payment_link_message_template_en: "", processing_fee_label_en: "Processing fee", default_email_comment_en: "", payment_link_expiry_days: "14", payment_link_reminder_days: "3", client_payment_receipt_enabled: "true", payment_receipt_message_template: "", payment_receipt_message_template_en: "", payment_link_reminder_template: "", payment_link_reminder_template_en: "" };
 
 export default function BillingConfiguration() {
   const {t: uiTranslate}=useLanguage();
@@ -32,6 +34,7 @@ export default function BillingConfiguration() {
     setSaveError("");
     const email=String(settings.billing_fallback_email||"").trim();
     if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){setSaveError(uiTranslate('כתובת מייל החברה אינה תקינה'));return;}
+    if(['invoice_identity','cash_warning'].some(rule=>settings[rule+'_enabled']==='true'&&!validMinimum(settings[rule+'_min_amount']))){setSaveError(uiTranslate('יש להזין סכום מינימום תקין לת.ז. ולמזומן'));return;}
     setSaving(true);
     try {
       const entries = Object.entries(draft).filter(([key]) => key in defaults);
@@ -53,6 +56,7 @@ export default function BillingConfiguration() {
         <p className="text-sm text-gray-600">{uiTranslate("כל ההגדרות נשארו כאן. פתחו רק את הנושא שתרצו לערוך, ושמרו בסיום.")}</p>
         <details className="rounded-xl border p-4"><summary className="cursor-pointer font-semibold">{uiTranslate("מסמכים ומיילים")}</summary><BillingDocumentDefaults settings={settings} onChange={change} /></details>
         <details className="rounded-xl border p-4"><summary className="cursor-pointer font-semibold">{uiTranslate("סליקה, עמלות ומקדמות")}</summary><BillingClearingRules settings={settings} onChange={change} /></details>
+        <details className="rounded-xl border p-4"><summary className="cursor-pointer font-semibold">{uiTranslate("ת.ז. בחשבוניות ומזומן")}</summary><BillingIdentityRules settings={settings} onChange={change} /></details>
         <details className="rounded-xl border p-4"><summary className="cursor-pointer font-semibold">{uiTranslate("הודעות וקישורי תשלום")}</summary><BillingPaymentLinkSettings settings={settings} onChange={change} /><BillingLifecycleSettings settings={settings} onChange={change} /></details>
         <label className="block space-y-2"><span className="font-semibold">{uiTranslate("מייל החברה כברירת מחדל לסליקה")}</span><input type="email" dir="ltr" className="block w-full rounded-md border p-2" value={settings.billing_fallback_email} onChange={e=>change("billing_fallback_email",e.target.value.trim())}/><span className="block text-sm text-gray-600">{uiTranslate("ישמש רק כשאין מייל ללקוח. הודעות הספק עשויות להגיע לכתובת זו. אינו משנה את המייל בכרטיס הלקוח.")}</span></label>
         {saveError&&<p role="alert" className="text-red-700">{saveError}</p>}

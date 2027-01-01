@@ -3,6 +3,8 @@ import { createClientFromRequest } from "npm:@base44/sdk@0.8.48";
 import { withRateLimitRetry } from '../../shared/rateLimitRetry.ts';
 import { invoice4uErrors, invoice4uRequest, invoice4uToken } from "../../shared/invoice4uClient.ts";
 import { calculateEventBalance, calculateProcessingFee } from "../../shared/eventBilling.ts";
+import { documentIdentity } from "../../shared/clientIdentity.ts";
+import { amountNeedsIdentity } from "../../shared/clientIdentityRules.js";
 import { HOSTED_INVOICE_MODE } from "../../shared/hostedPaymentInvoice.ts";
 import { sendWhatsAppText } from "../../shared/whatsappSend.ts";
 import {whatsappEnqueueReceiptState,isWhatsAppEnqueueConfirmed} from "../../shared/whatsappReceipt.ts";
@@ -124,6 +126,11 @@ export default async function(req) {
         : (isAdvance ? `מקדמה עבור ${event.event_name}` : `תשלום עבור ${event.event_name}`);
     }
 
+    // The invoice is issued automatically after the charge, so the number must be known before it.
+    const identity = await documentIdentity(base44.asServiceRole.entities, {
+      event, payer: { name: payer.fullName, phone: payer.phone }, number: payer.identifier, type: payer.identifierType,
+      required: amountNeedsIdentity(chargeTotal, currency, config)
+    });
     const callbackToken = crypto.randomUUID();
     const payment = await reserveHostedPayment(base44.asServiceRole, event, config, requestedAmount, currency, () => base44.asServiceRole.entities.Payment.create({
       ...(isGeneral ? {} : { event_id: eventId }),
@@ -138,6 +145,7 @@ export default async function(req) {
       payer_name: payer.fullName,
       payer_phone: payer.phone,
       payer_email: payer.email || "",
+      ...(identity ? { payer_identifier: identity.number, payer_identifier_type: identity.type } : {}),
       is_interested_in_invoice: isInterested,
       invoice4u_callback_token: callbackToken,
       document_language: docLanguage,
@@ -251,7 +259,7 @@ export default async function(req) {
     return Response.json({ paymentId: payment.id, paymentLink: redirectUrl,
       chargedTotal: chargeTotal, fee: fee.amount, sentVia, queuedVia, failures,
       manualReviewVia,manual_review_required:manualReviewVia.length>0 });
-  } catch (error) { return Response.json({ error: error.message }, { status: error.status || 500 }); }
+  } catch (error) { return Response.json({ error: error.message, ...(error.name === "IdentityError" ? { identity_required: true } : {}) }, { status: error.status || 500 }); }
   finally{
     if(statementClaim&&statementDb)try{
       await statementDb.updateMany({id:statementClaim.id,statement_link_claim:statementClaim.token},{$set:{statement_link_claim:""}});

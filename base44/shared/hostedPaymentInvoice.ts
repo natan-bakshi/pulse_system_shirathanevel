@@ -75,6 +75,7 @@ async function mirrorDocument(db:any,payment:any,result:any,environment:string) 
     ...(Number.isFinite(net)?{total_without_tax:round2(net)}:{}),
     issue_date:new Date().toISOString(),linked_event_id:payment.event_id||'',
     linked_payment_id:payment.id,customer_name:payment.payer_name||'',
+    customer_tax_id:payment.payer_identifier||'',
     pdf_original_url:pdf(result.PrintOriginalPDFLink)||cipherUrl(result.CipherTextOriginal,environment),
     pdf_certified_url:pdf(result.PrintCertifiedCopyPDFLink)||cipherUrl(result.CipherText,environment),
     cipher_text:String(result.CipherTextOriginal||result.CipherText||'')
@@ -184,7 +185,7 @@ export async function ensureHostedPaymentInvoice(base44:any,payment:any):Promise
         items,payments:[{amount:documentTotal(payment),type:'credit_card',
           date:payment.payment_date||new Date().toISOString().slice(0,10)}],
         customer:{name:payment.payer_name||'לקוח',email:payment.payer_email||'',
-          phone:payment.payer_phone||''},
+          phone:payment.payer_phone||'',identifier:payment.payer_identifier||''},
         vatPercent:Number(payment.invoice_vat_percent)||18,
         language:lang,associatedEmails:sendEmails
       });

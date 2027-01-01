@@ -70,7 +70,7 @@ export async function makeAgreementPdf(a, config={}) {
   section(t("פרטי האירוע והחותם","Event & signatory"));
   lines(t("לקוח/ה: ","Client: ")+s.recipient_name+"  ·  "+t("טלפון: ","Phone: ")+s.recipient_phone);
   lines(t("מועד האירוע: ","Event date: ")+(s.event_date||"")+"  ·  "+t("מחיר כולל: ","Total: ")+money(s.total));
-  lines(t("חותם/ת: ","Signed by: ")+a.signature.name+(a.signature.role?"  ·  "+a.signature.role:""));
+  lines(t("חותם/ת: ","Signed by: ")+a.signature.name+(a.signature.role?"  ·  "+a.signature.role:"")+(a.signature.id_last4?"  ·  "+(a.signature.id_type==="passport"?t("דרכון, 4 תווים אחרונים: ","Passport, last 4 characters: "):t("ת.ז., 4 ספרות אחרונות: ","ID, last 4 digits: "))+a.signature.id_last4:""));
   section(t("פרטי הצעת המחיר","Quote details"));
   if(s.quote_file?.file_uri&&a.signature_hash){
     pageIf(14);

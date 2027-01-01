@@ -61,7 +61,7 @@ async function authenticate(a){
  return auth;
 }
 async function sign(a,auth){
- return req("sign",{...auth,contentHash:a.content_hash,name:"לקוח בדיקה",accepted:Object.fromEntries(a.snapshot.clauses.map(c=>[c.code,true])),strokes:[[[.1,.2],[.2,.4],[.4,.5],[.5,.3],[.7,.4]]]});
+ return req("sign",{...auth,contentHash:a.content_hash,id_number:"123456782",name:"לקוח בדיקה",accepted:Object.fromEntries(a.snapshot.clauses.map(c=>[c.code,true])),strokes:[[[.1,.2],[.2,.4],[.4,.5],[.5,.3],[.7,.4]]]});
 }
 test("one-tap entry: real button link opens the event once, for ten minutes, for the current code only",async()=>{
  const {agreementEntryToken,entryMessage}=await load("base44/shared/agreementLink.ts");
@@ -378,7 +378,7 @@ test("exceptional authorization defaults on and the signed opt-out removes its c
  assert.equal(a.require_token,true);assert.equal(a.require_deposit,true);
  assert.equal((await req("issue",{agreementId:a.id,send:true})).status,200);
  const auth=await authenticate(a);
- const signed=await req("sign",{...auth,name:"Synthetic Client",contentHash:a.content_hash,accepted:{terms:true,token:true,regular:true,fee:true,changes:true,exceptional:true},strokes:[[[.1,.2],[.2,.4],[.4,.5],[.5,.3],[.7,.4]]]});
+ const signed=await req("sign",{...auth,id_number:"123456782",name:"Synthetic Client",contentHash:a.content_hash,accepted:{terms:true,token:true,regular:true,fee:true,changes:true,exceptional:true},strokes:[[[.1,.2],[.2,.4],[.4,.5],[.5,.3],[.7,.4]]]});
  assert.equal(signed.status,200,JSON.stringify(signed));
  assert.deepEqual(Object.keys(signed.data.signature.accepted),["terms","token","regular","fee","changes"]);
  assert.deepEqual(f.db.ConsentClause.map(c=>c.code),["terms","token","regular","fee","changes"]);
@@ -410,7 +410,32 @@ test("English regular-only agreement does not require unused exceptional text tr
  const result=await req("create",{...p.data,...variant,eventId:"event",name:"Test",phone:"0500000000",form_language:"en",message_language:"en",require_token:true,require_deposit:false,exceptional_enabled:false,send_copy:false});
  assert.equal(result.status,200,JSON.stringify(result));
  const a=result.data,auth=await authenticate(a);
- const r=await req("sign",{...auth,name:"Synthetic Client",language:"en",contentHash:a.content_hash,accepted:Object.fromEntries(a.snapshot.clauses.map(c=>[c.code,true])),strokes:[[[.1,.2],[.2,.4],[.4,.5],[.5,.3],[.7,.4]]]});
+ const r=await req("sign",{...auth,id_number:"123456782",name:"Synthetic Client",language:"en",contentHash:a.content_hash,accepted:Object.fromEntries(a.snapshot.clauses.map(c=>[c.code,true])),strokes:[[[.1,.2],[.2,.4],[.4,.5],[.5,.3],[.7,.4]]]});
  assert.equal(r.status,200,JSON.stringify(r));assert.equal(r.data.signature.language,"en");
  assert.equal(f.db.ConsentClause.some(c=>c.code==="exceptional"),false);
+});
+test("signing requires a valid identity number, kept only in the admin-only record",async()=>{
+ const f=fixture(),a=await create(),auth=await authenticate(a);
+ f.db.Event[0].parents=[{id:"c1",name:"הורה אחר",phone:"0501111111"},{id:"c2",name:"לקוח בדיקה",phone:"0500000000"}];
+ const body={...auth,contentHash:a.content_hash,name:"לקוח בדיקה",accepted:Object.fromEntries(a.snapshot.clauses.map(c=>[c.code,true])),strokes:[[[.1,.2],[.2,.4],[.4,.5],[.5,.3],[.7,.4]]]};
+ for(const bad of [undefined,"","123456789","000000000","12"]){
+  const r=await req("sign",{...body,id_number:bad});assert.equal(r.status,400);assert.match(r.data.error,/תעודת זהות/);
+ }
+ assert.ok(!f.db.EventAgreement[0].signed_at);assert.equal((f.db.ClientIdentity||[]).length,0);
+ globalThis.__failEntity="ClientIdentity";
+ assert.equal((await req("sign",{...body,id_number:"123456782"})).status,500);
+ assert.ok(!f.db.EventAgreement[0].signed_at,"no signature without its identity number");
+ globalThis.__failEntity="";
+ const r=await req("sign",{...body,id_number:" 12345678-2 "});assert.equal(r.status,200,JSON.stringify(r));
+ const [row]=f.db.ClientIdentity;assert.equal(f.db.ClientIdentity.length,1);
+ assert.equal(row.signed_id_number,"123456782");assert.equal(row.contact_id,"c2");assert.equal(row.agreement_id,a.id);
+ assert.equal(f.db.EventAgreement[0].signature.id_last4,"6782");
+ assert.ok(!JSON.stringify([f.db.EventAgreement,f.db.Event,f.db.AgreementAuditEvent,r.data]).includes("123456782"));
+});
+test("a signer without an Israeli ID can use a passport",async()=>{
+ const f=fixture(),a=await create(),auth=await authenticate(a);
+ const body={...auth,contentHash:a.content_hash,name:"Foreign Parent",accepted:Object.fromEntries(a.snapshot.clauses.map(c=>[c.code,true])),strokes:[[[.1,.2],[.2,.4],[.4,.5],[.5,.3],[.7,.4]]]};
+ assert.equal((await req("sign",{...body,id_number:"546789123"})).status,400);
+ assert.equal((await req("sign",{...body,id_number:"546789123",id_type:"passport"})).status,200);
+ assert.equal(f.db.ClientIdentity[0].signed_id_type,"passport");
 });

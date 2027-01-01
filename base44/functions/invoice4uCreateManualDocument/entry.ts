@@ -2,6 +2,8 @@ import { getEventContacts } from '../../shared/eventFields.js';
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.44";
 import { invoice4uErrors, invoice4uFindOrCreateCustomer, invoice4uRequest, invoice4uToken } from "../../shared/invoice4uClient.ts";
 import { buildDocumentBody, round2 } from "../../shared/invoice4uDocuments.ts";
+import { documentIdentity } from "../../shared/clientIdentity.ts";
+import { documentNeedsIdentity, identityNote } from "../../shared/clientIdentityRules.js";
 
 // איש הקשר הראשון של האירוע (הורה או איש קשר של המזמין) - לפרטי הלקוח במסמך.
 function firstEventContact(event) {
@@ -49,9 +51,15 @@ export default async function(req) {
     const token = invoice4uToken(environment);
     const customerEmail = customer?.email || payment.payer_email || contact.email || "";
     const customerPhone = customer?.phone || payment.payer_phone || contact.phone || "";
+    const documentSlug = isReceiptOnly ? "receipt" : "invoice_receipt";
+    const identity = await documentIdentity(base44.asServiceRole.entities, {
+      event, payer: { name: customerName, phone: customerPhone }, number: customer?.identifier, type: customer?.identifierType,
+      required: documentNeedsIdentity(documentSlug, amount, payment.currency || "ILS", config)
+    });
+    const identifier = identity?.number || "";
     // קבלה מחייבת לקוח קיים במערכת Invoice4U, בעוד חשבונית מס/קבלה מאפשרת לקוח מזדמן.
     const clientId = isReceiptOnly
-      ? await invoice4uFindOrCreateCustomer(environment, token, { name: customerName, email: customerEmail, phone: customerPhone, identifier: customer?.identifier || "" })
+      ? await invoice4uFindOrCreateCustomer(environment, token, { name: customerName, email: customerEmail, phone: customerPhone, identifier })
       : null;
 
     // שורת הפריט מגיעה מדיאלוג ההפקה (תיאור/כמות/מחיר) - המחיר כולל מע"מ.
@@ -63,15 +71,17 @@ export default async function(req) {
     if (Math.abs(round2(itemPrice * itemQuantity) - amount) > 0.01) return Response.json({ error: `סך שורת הפריט (${round2(itemPrice * itemQuantity)}) אינו זהה לסכום התשלום (${amount})` }, { status: 400 });
 
     const doc = buildDocumentBody({
-      slug: isReceiptOnly ? "receipt" : "invoice_receipt",
+      slug: documentSlug,
       subject,
       currency: payment.currency || "ILS",
       // TaxIncluded - המחיר נשלח כולל מע"מ ו-Invoice4U מחשב את המע"מ לאחור, כך שאין פער עיגול.
       taxIncluded: true,
       items: [{ name: itemName, quantity: itemQuantity, price: itemPrice, taxRate: vatPercent }],
       payments: [{ amount, type: paymentMethod || payment.payment_method, date: payment.payment_date }],
-      customer: { name: customerName, email: customerEmail, phone: customerPhone, identifier: customer?.identifier || "" },
+      customer: { name: customerName, email: customerEmail, phone: customerPhone, identifier },
       clientId,
+      // בקבלה אין שדה מזהה במסמך עצמו, ולכן המספר נרשם בהערות.
+      comments: isReceiptOnly ? identityNote(identity, docLanguage) : "",
       vatPercent,
       language: docLanguage
     });
@@ -81,7 +91,7 @@ export default async function(req) {
     if (errorMessage) return Response.json({ error: errorMessage }, { status: 400 });
 
     const document = await base44.asServiceRole.entities.FinancialDocument.create({
-      document_type: isReceiptOnly ? "receipt" : "invoice_receipt",
+      document_type: documentSlug,
       document_number: String(result.DocumentNumber || ""),
       invoice4u_id: result.ID || "",
       status: "open",
@@ -93,13 +103,14 @@ export default async function(req) {
       linked_event_id: payment.event_id || "",
       linked_payment_id: payment.id,
       customer_name: customerName,
-      customer_identifier: String(customer?.identifier || result.ClientID || ""),
+      customer_identifier: String(clientId || result.ClientID || ""),
+      customer_tax_id: identifier,
       pdf_original_url: result.PrintOriginalPDFLink || "",
       pdf_certified_url: result.PrintCertifiedCopyPDFLink || ""
     });
     await base44.asServiceRole.entities.Payment.update(payment.id, { financial_document_id: document.id, invoice4u_document_number: document.document_number });
     return Response.json({ document });
   } catch (error) {
-    return Response.json({ error: error.message }, { status: 500 });
+    return Response.json({ error: error.message }, { status: error.status || 500 });
   }
 }

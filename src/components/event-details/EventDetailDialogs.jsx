@@ -10,6 +10,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { FileText, Loader2, Search, Download, Trash2, Plus } from 'lucide-react';
 import { getCurrencySymbol, convertCurrency } from '@/components/utils/currencyUtils';
+import CashWarning from '@/components/billing/CashWarning';
+import {recordedPayment} from '../../../base44/shared/paymentHistory.js';
 import {useLanguage} from '@/i18n/LanguageProvider';
 
 export function ExportDialog({ open, onOpenChange, exportOptions, setExportOptions, onConfirmExport }) {
@@ -37,7 +39,7 @@ export function ExportDialog({ open, onOpenChange, exportOptions, setExportOptio
   );
 }
 
-export function PaymentDialog({ savingPayment=false, open, onOpenChange, paymentForm, setPaymentForm, onAddPayment, onUploadReceipt, uploadingReceipt, eventPrimaryCurrency, exchangeRate = 3.6 }) {
+export function PaymentDialog({ payments = [], settings = {}, savingPayment=false, open, onOpenChange, paymentForm, setPaymentForm, onAddPayment, onUploadReceipt, uploadingReceipt, eventPrimaryCurrency, exchangeRate = 3.6 }) {
   const {t: uiTranslate}=useLanguage();
   const receipt=useImageTransfer({onFile:onUploadReceipt,disabled:!open||savingPayment||uploadingReceipt});
   const uploadBusy=uploadingReceipt||receipt.busy;
@@ -84,6 +86,7 @@ export function PaymentDialog({ savingPayment=false, open, onOpenChange, payment
               </SelectContent>
             </Select>
           </div>
+          {paymentForm.payment_method === "cash" && parseFloat(paymentForm.amount) > 0 && <CashWarning payments={[...payments.filter(recordedPayment), paymentForm]} currency={eventPrimaryCurrency} settings={settings} />}
           <div><Label>{uiTranslate("הערות")}</Label><Textarea value={paymentForm.notes} onChange={(e) => setPaymentForm({ ...paymentForm, notes: e.target.value })} placeholder={uiTranslate("הערות על התשלום (אופציונלי)")} /></div>
           <div>
             <Label>{uiTranslate("אסמכתא (תמונה)")}</Label>

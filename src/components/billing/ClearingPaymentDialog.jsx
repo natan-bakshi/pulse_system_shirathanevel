@@ -9,6 +9,8 @@ import { Check, Copy, CreditCard, Link2, Loader2 } from "lucide-react";
 import { getCurrencySymbol } from "@/components/utils/currencyUtils";
 import ClearingAmountSelector from "@/components/billing/ClearingAmountSelector";
 import PaymentLinkChannelPicker from "@/components/billing/PaymentLinkChannelPicker";
+import IdentityField, { identityReady, useDefaultIdentity } from "@/components/billing/IdentityField";
+import { amountNeedsIdentity } from "../../../base44/shared/clientIdentityRules.js";
 import DialogLanguageToggle from "@/components/billing/DialogLanguageToggle";
 import { billingText, feeLabelForLang } from "@/components/billing/billingI18n";
 import { calcAdvanceAmount, calcProcessingFee } from "@/components/billing/clearingUtils";
@@ -31,7 +33,7 @@ export default function ClearingPaymentDialog({ open, onOpenChange, event, balan
   useEffect(() => {
     if (!open) return;
     const contact = getClientContacts(event)?.[0] || {};
-    setForm({ fullName: contact.name || event?.family_name || "", phone: contact.phone || "", email: contact.email || "", isInterestedInInvoice: true, itemized: false });
+    setForm({ fullName: contact.name || event?.family_name || "", phone: contact.phone || "", email: contact.email || "", identifier: "", identifierType: "il", isInterestedInInvoice: true, itemized: false });
     setChargeType("regular");
     setAmount(String(Math.round(balance * 100) / 100));
     setMode(initialMode);
@@ -53,7 +55,11 @@ export default function ClearingPaymentDialog({ open, onOpenChange, event, balan
   const tooHigh = numericAmount > balance + 0.01;
   const needsPhone = isLink && (via === "whatsapp" || via === "both");
   const needsEmail = isLink && (via === "email" || via === "both");
-  const canSubmit = !loading && form.fullName && numericAmount > 0 && !tooHigh
+  const identityRequired = amountNeedsIdentity(numericAmount + fee.amount, event?.primary_currency || "ILS", settings);
+  const payerContact = getClientContacts(event)?.[0] || {};
+  const identityOwner = useDefaultIdentity({ enabled: open && isAdmin, eventId: event?.id, name: payerContact.name, phone: payerContact.phone, value: form, onChange: setForm });
+  // A client may leave it empty: the number from the signature is on file, and the server asks when it is not.
+  const canSubmit = !loading && (isAdmin || form.identifier ? identityReady(form, identityRequired) : true) && form.fullName && numericAmount > 0 && !tooHigh
     && (isLink ? (!needsPhone || form.phone.trim()) && (!needsEmail || form.email.trim()) : !!form.phone);
 
   const copyLink = async () => {
@@ -107,6 +113,7 @@ export default function ClearingPaymentDialog({ open, onOpenChange, event, balan
                 <div><Label htmlFor="payer-email">{text.email}</Label><Input id="payer-email" type="email" dir="ltr" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
               </>
             )}
+            {(identityRequired || (isAdmin && form.identifier)) && <IdentityField value={form} onChange={setForm} required={identityRequired && (isAdmin || !!form.identifier)} owner={identityOwner} lang={lang} />}
             <label className="flex items-center gap-2"><Checkbox checked={form.isInterestedInInvoice} onCheckedChange={(value) => setForm({ ...form, isInterestedInInvoice: value === true })} /><span className="text-sm">{text.sendInvoiceToClient}</span></label>
             {isAdmin && chargeType === "regular" && <label className="flex items-center gap-2"><Checkbox checked={form.itemized} onCheckedChange={(value) => setForm({ ...form, itemized: value === true })} /><span className="text-sm">{text.itemizeInvoice}</span></label>}
             {fee.amount > 0 && <p className="rounded-lg bg-gray-50 p-3 text-sm text-gray-700">{feeLabel}: {symbol}{fee.amount.toLocaleString()} · {text.totalDue}: {symbol}{(numericAmount + fee.amount).toLocaleString()}</p>}

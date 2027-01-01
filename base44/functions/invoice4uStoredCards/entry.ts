@@ -1,3 +1,5 @@
+import { documentIdentity } from "../../shared/clientIdentity.ts";
+import { amountNeedsIdentity, identityNote, normalizeIdentity } from "../../shared/clientIdentityRules.js";
 import { completeSetup, recoverCardSetup } from "../../shared/storedCardCompletion.ts";
 import { storeConsentEvidence } from "../../shared/consentEvidence.ts";
 import { sendWhatsAppText } from "../../shared/whatsappSend.ts";
@@ -65,6 +67,7 @@ async function finishCharge(client, operation, customer, config) {
       currency: operation.currency, issue_date: new Date().toISOString(), linked_event_id: operation.event_id,
       linked_payment_id: payment.id, customer_name: customer.name,
       customer_identifier: String(chargedCard.provider_customer_id || ""),
+      customer_tax_id: payment.payer_identifier || "",
       cipher_text: operation.provider_cipher || "",
       pdf_original_url: operation.provider_cipher_original ? "https://newview.invoice4u.co.il/Views/PDF.aspx?cipher=" + encodeURIComponent(operation.provider_cipher_original) : ""
     });
@@ -223,7 +226,7 @@ export default Deno.serve(async req => {
       const results = [];
       for (const item of body.items) {
         try { await removeCard(client, item.customerId, item.cardId, user.id, config, true); results.push({ customerId: item.customerId, status: "removed" }); }
-        catch (e) { results.push({ customerId: item.customerId, status: e.status === 409 ? "skipped" : "error", reason: (e instanceof CardError || e?.name === "AgreementError") ? e.message : "הפעולה לא הושלמה" }); }
+        catch (e) { results.push({ customerId: item.customerId, status: e.status === 409 ? "skipped" : "error", reason: (e instanceof CardError || ["AgreementError", "IdentityError"].includes(e?.name)) ? e.message : "הפעולה לא הושלמה" }); }
       }
       return Response.json({ results });
     }
@@ -237,7 +240,7 @@ export default Deno.serve(async req => {
           results.push({ customerId: item.customerId, status: "deleted", ...result });
         } catch (e) {
           results.push({ customerId: item.customerId, status: e.status === 409 ? "skipped" : "error",
-            reason: (e instanceof CardError || e?.name === "AgreementError") ? e.message : "הפעולה לא הושלמה" });
+            reason: (e instanceof CardError || ["AgreementError", "IdentityError"].includes(e?.name)) ? e.message : "הפעולה לא הושלמה" });
         }
       }
       return Response.json({ results });
@@ -479,6 +482,10 @@ export default Deno.serve(async req => {
       if (financials.payments.some(p => p.payment_status === "pending")) throw new CardError("קיים תשלום ממתין באירוע. יש לברר אותו לפני חיוב נוסף.", 409);
       const fee = calculateProcessingFee(authorization.a.snapshot.fee_config, amount);
       const total = money(amount + fee.amount);
+      // Invoice4U issues this invoice together with the charge, so check before quoting or charging.
+      const identity = await documentIdentity(client.entities, { event, payer: customer,
+        number: normalizeIdentity(customer.identifier) ? customer.identifier : "",
+        required: amountNeedsIdentity(total, financials.currency, config) });
       if (action === "quote") return Response.json({ amount, fee: fee.amount, total, currency: financials.currency, card: safeCard(card) });
       if (money(body.confirmedTotal) !== total || body.currency !== financials.currency) throw new CardError("סכום החיוב השתנה; נדרש אישור מחדש", 409);
       const requestKey = text(body.requestKey, 80);
@@ -509,7 +516,7 @@ export default Deno.serve(async req => {
         payment = await client.entities.Payment.create({ event_id: event.id, billing_customer_id: customer.id,
           stored_card_operation_id: op.id, agreement_id:authorization.a.id, agreement_verified:false, agreement_environment:card.environment, agreement_notice_id:body.noticeId||"", amount, currency: financials.currency, payment_date: new Date().toISOString().slice(0, 10),
           payment_method: "credit_card", payment_status: "pending", clearing_method: "stored_card", charge_type: authorization.kind,
-          processing_fee_amount: fee.amount, payer_name: customer.name, card_suffix: card.card_suffix, notes: op.description });
+          processing_fee_amount: fee.amount, payer_name: customer.name, ...(identity ? { payer_identifier: identity.number, payer_identifier_type: identity.type } : {}), card_suffix: card.card_suffix, notes: op.description });
         await client.entities.StoredCardOperation.update(op.id, { payment_id: payment.id, state: "dispatched" });
         dispatched = true;
         const items = buildDocumentItems({ event: authorization.kind === "exceptional" ? {...freshEvent,event_name:op.description} : freshEvent, services: latest.services, amount, fee, itemized: false, financials: latest,
@@ -519,7 +526,7 @@ export default Deno.serve(async req => {
           CustomerId: Number(card.provider_customer_id), Sum: total, Currency: financials.currency === "ILS" ? "NIS" : financials.currency,
           Type: 1, FullName: customer.name, Phone: customer.phone, Email: customer.email || "", Description: op.description,
           OrderIdClientUsage: op.id, IsDocCreate: true, IsManualDocCreationsWithParams: true,
-          ...itemsToPipedFields(items, Number(config.vat_rate) || 18, total), DocHeadline: op.description,
+          ...itemsToPipedFields(items, Number(config.vat_rate) || 18, total), DocHeadline: op.description, ...(identity ? { DocComments: identityNote(identity) } : {}),
           DocBranchId: config.invoice4u_branch_id || undefined, Language: "he", IsQaMode: access.environment === "qa", Platform: "Pulse"
         } });
         if (hasErrors(result) && !result.PaymentId) {
@@ -549,7 +556,7 @@ export default Deno.serve(async req => {
     }
     throw new CardError("פעולה לא נתמכת");
   } catch (e) {
-    return Response.json({ error: (e instanceof CardError || e?.name === "AgreementError") ? e.message : "הפעולה לא הושלמה. יש לרענן ולבדוק את מצבה לפני ניסיון נוסף." },
-      { status: (e instanceof CardError || e?.name === "AgreementError") ? e.status : 500 });
+    return Response.json({ error: (e instanceof CardError || ["AgreementError", "IdentityError"].includes(e?.name)) ? e.message : "הפעולה לא הושלמה. יש לרענן ולבדוק את מצבה לפני ניסיון נוסף." },
+      { status: (e instanceof CardError || ["AgreementError", "IdentityError"].includes(e?.name)) ? e.status : 500 });
   }
 });

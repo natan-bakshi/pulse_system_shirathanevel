@@ -7,6 +7,8 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Loader2 } from "lucide-react";
+import IdentityField, { identityReady, useDefaultIdentity } from "@/components/billing/IdentityField";
+import { documentNeedsIdentity } from "../../../base44/shared/clientIdentityRules.js";
 import DialogLanguageToggle from "@/components/billing/DialogLanguageToggle";
 import { DOCUMENT_TYPE_LABELS_EN, PAYMENT_METHOD_LABELS_EN, billingText } from "@/components/billing/billingI18n";
 import { DOCUMENT_TYPE_LABELS, PAYMENT_METHOD_LABELS } from "@/components/billing/documentTypes";
@@ -17,10 +19,10 @@ import {useLanguage} from '@/i18n/LanguageProvider';
 const round2 = (value) => Math.round((Number(value) || 0) * 100) / 100;
 
 // הפקת מסמך עבור תשלום שנרשם ידנית - כל הפרטים מולאו מראש מהתשלום ומהאירוע וניתנים לעריכה.
-export default function PaymentDocumentDialog({ open, onOpenChange, payment, event, documentType = "invoice_receipt", onCreated }) {
+export default function PaymentDocumentDialog({ open, onOpenChange, payment, event, documentType = "invoice_receipt", settings, onCreated }) {
   const {t: uiTranslate}=useLanguage();
   const [lang, setLang] = useState("he");
-  const [customer, setCustomer] = useState({ name: "", identifier: "", phone: "", email: "" });
+  const [customer, setCustomer] = useState({ name: "", identifier: "", identifierType: "il", phone: "", email: "" });
   const [item, setItem] = useState({ name: "", quantity: 1, price: "" });
   const [paymentMethod, setPaymentMethod] = useState("cash");
   const [sendToClient, setSendToClient] = useState(false);
@@ -42,7 +44,7 @@ export default function PaymentDocumentDialog({ open, onOpenChange, payment, eve
     const defaultEmail = payment.payer_email || contact.email || "";
     const defaultPhone = payment.payer_phone || contact.phone || "";
     setLang(payment.document_language === "en" ? "en" : "he");
-    setCustomer({ name: defaultName, identifier: "", phone: defaultPhone, email: defaultEmail });
+    setCustomer({ name: defaultName, identifier: "", identifierType: "il", phone: defaultPhone, email: defaultEmail });
     setItem({ name: event?.event_name ? `תשלום עבור ${event.event_name}` : (payment.notes || "תשלום"), quantity: 1, price: round2(payment.amount) });
     setPaymentMethod(payment.payment_method || "cash");
     setSendToClient(false);
@@ -53,7 +55,10 @@ export default function PaymentDocumentDialog({ open, onOpenChange, payment, eve
 
   const lineTotal = useMemo(() => round2((parseFloat(item.price) || 0) * (parseFloat(item.quantity) || 0)), [item]);
   const totalMismatch = Math.abs(lineTotal - amount) > 0.01;
-  const canSubmit = !loading && customer.name.trim() && !totalMismatch && (!sendToClient || recipient.trim());
+  const identityRequired = documentNeedsIdentity(documentType, amount, payment?.currency || "ILS", settings);
+  const contact = getEventContactList(event)[0] || {};
+  const identityOwner = useDefaultIdentity({ enabled: open && !!payment, eventId: event?.id, name: payment?.payer_name || contact.name, phone: payment?.payer_phone || contact.phone, value: customer, onChange: setCustomer });
+  const canSubmit = !loading && identityReady(customer, identityRequired) && customer.name.trim() && !totalMismatch && (!sendToClient || recipient.trim());
 
   const submit = async () => {
     setLoading(true);
@@ -113,7 +118,7 @@ export default function PaymentDocumentDialog({ open, onOpenChange, payment, eve
             <Label className="font-semibold">{text.customerDetails}</Label>
             <div className="grid gap-3 sm:grid-cols-2">
               <div><Label className="text-xs text-gray-500">{text.clientName}</Label><Input value={customer.name} onChange={(e) => setCustomer({ ...customer, name: e.target.value })} /></div>
-              <div><Label className="text-xs text-gray-500">{text.identifier}</Label><Input dir="ltr" value={customer.identifier} onChange={(e) => setCustomer({ ...customer, identifier: e.target.value })} /></div>
+              <IdentityField value={customer} onChange={setCustomer} required={identityRequired} owner={identityOwner} lang={lang} />
               <div><Label className="text-xs text-gray-500">{text.phone}</Label><Input dir="ltr" value={customer.phone} onChange={(e) => setCustomer({ ...customer, phone: e.target.value })} /></div>
               <div><Label className="text-xs text-gray-500">{text.email}</Label><Input type="email" dir="ltr" value={customer.email} onChange={(e) => setCustomer({ ...customer, email: e.target.value })} /></div>
             </div>

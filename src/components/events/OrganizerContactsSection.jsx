@@ -7,7 +7,7 @@ import ContactPicker from "../ui/ContactPicker";
 import { contactExtraValue } from "@/lib/eventFields";
 import {useLanguage} from '@/i18n/LanguageProvider';
 
-export default function OrganizerContactsSection({ contacts, onChange, config, disabled }) {
+export default function OrganizerContactsSection({ contacts, onChange, config, disabled, renderContactExtra }) {
   const {t: uiTranslate}=useLanguage();
   // Don't render if no contacts_config is defined for this organizer type
   // (config is null when no specific configuration exists)
@@ -133,6 +133,7 @@ export default function OrganizerContactsSection({ contacts, onChange, config, d
                 ))}
               </div>
             )}
+            {renderContactExtra && <div className="mt-2">{renderContactExtra(contact)}</div>}
           </div>
         ))}
       </div>

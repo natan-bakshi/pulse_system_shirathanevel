@@ -7,6 +7,9 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Loader2 } from "lucide-react";
+import IdentityField, { identityReady, useDefaultIdentity } from "@/components/billing/IdentityField";
+import { documentNeedsIdentity } from "../../../base44/shared/clientIdentityRules.js";
+import CashWarning from "@/components/billing/CashWarning";
 import DocumentItemsEditor from "@/components/billing/DocumentItemsEditor";
 import {itemUnitGross,totalDocumentGross} from "@/components/billing/documentAmountMath";
 import DocumentPaymentsEditor from "@/components/billing/DocumentPaymentsEditor";
@@ -14,10 +17,10 @@ import DialogLanguageToggle from "@/components/billing/DialogLanguageToggle";
 import { DOCUMENT_TYPE_LABELS_EN, billingText } from "@/components/billing/billingI18n";
 import { STANDALONE_DOCUMENT_TYPES, getStandaloneType } from "@/components/billing/documentTypes";
 
-const emptyCustomer = { name: "", identifier: "", phone: "", email: "", address: "" };
+const emptyCustomer = { name: "", identifier: "", identifierType: "il", phone: "", email: "", address: "" };
 
 // דיאלוג הנפקת מסמך ידני עצמאי - ללא תלות בתשלום קיים במערכת.
-export default function ManualDocumentDialog({ open, initialType = "invoice", onOpenChange, events = [], vatPercent = 18, onCreated }) {
+export default function ManualDocumentDialog({ open, initialType = "invoice", onOpenChange, events = [], settings = {}, vatPercent = 18, onCreated }) {
   const [documentType, setDocumentType] = useState(initialType);
   const [customer, setCustomer] = useState(emptyCustomer);
   const [items, setItems] = useState([]);
@@ -49,7 +52,10 @@ export default function ManualDocumentDialog({ open, initialType = "invoice", on
 
   const hasValidItems = items.some((item) => String(item.name || "").trim() && itemUnitGross(item, vatPercent) > 0);
   const hasValidPayments = payments.some((payment) => parseFloat(payment.amount) > 0);
-  const canSubmit = !loading && customer.name.trim() && (!config.needsItems || hasValidItems) && (!config.needsPayments || hasValidPayments);
+  const paymentsTotal = payments.reduce((sum, payment) => sum + (parseFloat(payment.amount) || 0), 0);
+  const identityRequired = documentNeedsIdentity(documentType, config.needsItems ? itemsTotal : paymentsTotal, "ILS", settings);
+  const identityOwner = useDefaultIdentity({ enabled: open, eventId: linkedEventId === "none" ? "" : linkedEventId, name: customer.name, phone: customer.phone, value: customer, onChange: setCustomer });
+  const canSubmit = !loading && identityReady(customer, identityRequired) && customer.name.trim() && (!config.needsItems || hasValidItems) && (!config.needsPayments || hasValidPayments);
 
   const submit = async () => {
     setLoading(true);
@@ -105,7 +111,7 @@ export default function ManualDocumentDialog({ open, initialType = "invoice", on
             <Label className="font-semibold">{text.customerDetails}</Label>
             <div className="grid gap-3 sm:grid-cols-2">
               <div><Label className="text-xs text-gray-500">{text.clientName}</Label><Input value={customer.name} onChange={(event) => setCustomer({ ...customer, name: event.target.value })} /></div>
-              <div><Label className="text-xs text-gray-500">{text.identifier}</Label><Input dir="ltr" value={customer.identifier} onChange={(event) => setCustomer({ ...customer, identifier: event.target.value })} /></div>
+              <IdentityField value={customer} onChange={setCustomer} required={identityRequired} owner={identityOwner} lang={lang} />
               <div><Label className="text-xs text-gray-500">{text.phone}</Label><Input dir="ltr" value={customer.phone} onChange={(event) => setCustomer({ ...customer, phone: event.target.value })} /></div>
               <div><Label className="text-xs text-gray-500">{text.email}</Label><Input type="email" dir="ltr" value={customer.email} onChange={(event) => setCustomer({ ...customer, email: event.target.value })} /></div>
               <div className="sm:col-span-2"><Label className="text-xs text-gray-500">{text.address}</Label><Input value={customer.address} onChange={(event) => setCustomer({ ...customer, address: event.target.value })} /></div>
@@ -121,6 +127,7 @@ export default function ManualDocumentDialog({ open, initialType = "invoice", on
           {config.needsPayments && (
             <div className="rounded-lg border border-gray-200 p-3">
               <DocumentPaymentsEditor payments={payments} onChange={setPayments} expectedTotal={config.needsItems ? Math.round(itemsTotal * 100) / 100 : 0} lang={lang} />
+              <CashWarning payments={payments} settings={settings} lang={lang} />
             </div>
           )}
 

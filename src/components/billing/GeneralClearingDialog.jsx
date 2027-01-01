@@ -4,11 +4,13 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import IdentityField, { identityReady } from "@/components/billing/IdentityField";
+import { amountNeedsIdentity } from "../../../base44/shared/clientIdentityRules.js";
 import DialogLanguageToggle from "@/components/billing/DialogLanguageToggle";
 import { billingText, feeLabelForLang } from "@/components/billing/billingI18n";
 import { calcProcessingFee } from "@/components/billing/clearingUtils";
 
-const emptyForm = { fullName: "", phone: "", email: "", description: "", amount: "", isInterestedInInvoice: true };
+const emptyForm = { fullName: "", phone: "", email: "", identifier: "", identifierType: "il", description: "", amount: "", isInterestedInInvoice: true };
 
 export default function GeneralClearingDialog({ open, onOpenChange, settings = {}, onStart, loading }) {
   const [form, setForm] = useState(emptyForm);
@@ -20,7 +22,8 @@ export default function GeneralClearingDialog({ open, onOpenChange, settings = {
   const amount = Math.round((parseFloat(form.amount) || 0) * 100) / 100;
   const fee = calcProcessingFee(settings, amount);
   const feeLabel = feeLabelForLang(settings, lang);
-  const canSubmit = !loading && form.fullName.trim() && form.phone.trim() && form.description.trim() && amount > 0;
+  const identityRequired = amountNeedsIdentity(amount + fee.amount, "ILS", settings);
+  const canSubmit = !loading && identityReady(form, identityRequired) && form.fullName.trim() && form.phone.trim() && form.description.trim() && amount > 0;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -38,7 +41,8 @@ export default function GeneralClearingDialog({ open, onOpenChange, settings = {
           <div><Label htmlFor="general-email">{text.email}</Label><Input id="general-email" type="email" dir="ltr" value={form.email} onChange={(e) => set("email", e.target.value)} /></div>
           <div><Label htmlFor="general-description">{text.description}</Label><Input id="general-description" value={form.description} onChange={(e) => set("description", e.target.value)} placeholder={text.descriptionPlaceholder} /></div>
           <div><Label htmlFor="general-amount">{text.amountToCharge} (₪)</Label><Input id="general-amount" type="number" inputMode="decimal" dir="ltr" value={form.amount} onChange={(e) => set("amount", e.target.value)} /></div>
-          <label className="flex items-center gap-2"><Checkbox checked={form.isInterestedInInvoice} onCheckedChange={(value) => set("isInterestedInInvoice", value === true)} /><span className="text-sm">{text.sendInvoiceToClient}</span></label>
+          {identityRequired && <IdentityField value={form} onChange={setForm} required lang={lang} />}
+            <label className="flex items-center gap-2"><Checkbox checked={form.isInterestedInInvoice} onCheckedChange={(value) => set("isInterestedInInvoice", value === true)} /><span className="text-sm">{text.sendInvoiceToClient}</span></label>
           {fee.amount > 0 && <p className="rounded-lg bg-gray-50 p-3 text-sm text-gray-700">{feeLabel}: ₪{fee.amount.toLocaleString()} · {text.totalDue}: ₪{(amount + fee.amount).toLocaleString()}</p>}
         </div>
         <DialogFooter>

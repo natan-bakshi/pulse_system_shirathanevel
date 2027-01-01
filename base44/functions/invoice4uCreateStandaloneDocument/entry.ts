@@ -1,6 +1,8 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.44";
 import { invoice4uErrors, invoice4uFindOrCreateCustomer, invoice4uRequest, invoice4uToken } from "../../shared/invoice4uClient.ts";
 import { buildDocumentBody, documentLabel, documentRequirements, round2, standaloneDocumentTypes, summarizeItems } from "../../shared/invoice4uDocuments.ts";
+import { documentIdentity } from "../../shared/clientIdentity.ts";
+import { documentNeedsIdentity, identityNote } from "../../shared/clientIdentityRules.js";
 
 // הפקת מסמך פיננסי עצמאי (ללא תלות בתשלום קיים) מלשונית התשלומים.
 export default async function(req) {
@@ -42,13 +44,20 @@ export default async function(req) {
     // Never issue a legal document and THEN find out amounts do not reconcile.
     if (requirements.needsItems && requirements.needsPayments && Math.abs(paidTotal - fallback.total) > 0.01)
       return Response.json({ error: "סכום התשלומים חייב להיות שווה לסכום הפריטים כולל מע״מ" }, { status: 400 });
+    const event = linkedEventId ? await base44.asServiceRole.entities.Event.get(linkedEventId).catch(() => null) : null;
+    const identity = await documentIdentity(base44.asServiceRole.entities, {
+      event, payer: { name: customerName, phone: customer.phone }, number: customer.identifier, type: customer.identifierType,
+      required: documentNeedsIdentity(documentType, requirements.needsItems ? fallback.total : paidTotal, customer.currency || "ILS", config)
+    });
+    const identifier = identity?.number || "";
+    const baseComments = comments || (docLanguage === "en" ? config.default_email_comment_en : config.default_email_comment) || "";
     const environment = config.invoice4u_env === "production" ? "production" : "qa";
     const token = invoice4uToken(environment);
     const label = documentLabel(documentType, docLanguage);
     const docSubject = String(subject || "").trim() || label;
 
     const clientId = requirements.needsRegisteredCustomer
-      ? await invoice4uFindOrCreateCustomer(environment, token, { name: customerName, email: customer.email || "", phone: customer.phone || "", identifier: customer.identifier || "" })
+      ? await invoice4uFindOrCreateCustomer(environment, token, { name: customerName, email: customer.email || "", phone: customer.phone || "", identifier })
       : null;
 
     const response = await invoice4uRequest(environment, "CreateDocument", {
@@ -59,9 +68,10 @@ export default async function(req) {
         currency: customer.currency || "ILS",
         items: cleanItems,
         payments: cleanPayments,
-        customer: { ...customer, name: customerName },
+        customer: { ...customer, name: customerName, identifier },
         clientId,
-        comments: comments || (docLanguage === "en" ? config.default_email_comment_en : config.default_email_comment) || "",
+        // בקבלה אין שדה מזהה במסמך עצמו, ולכן המספר נרשם בהערות.
+        comments: requirements.needsRegisteredCustomer ? [baseComments, identityNote(identity, docLanguage)].filter(Boolean).join("\n") : baseComments,
         associatedEmails: customer.email ? [customer.email] : [],
         vatPercent,
         taxIncluded,
@@ -84,7 +94,8 @@ export default async function(req) {
       issue_date: new Date().toISOString(),
       linked_event_id: linkedEventId || "",
       customer_name: customerName,
-      customer_identifier: customer.identifier || String(result.ClientID || ""),
+      customer_identifier: String(clientId || result.ClientID || ""),
+      customer_tax_id: identifier,
       pdf_original_url: result.PrintOriginalPDFLink || "",
       pdf_certified_url: result.PrintCertifiedCopyPDFLink || "",
       cipher_text: result.CipherTextOriginal || result.CipherText || ""
@@ -92,6 +103,6 @@ export default async function(req) {
 
     return Response.json({ document });
   } catch (error) {
-    return Response.json({ error: error.message }, { status: 500 });
+    return Response.json({ error: error.message }, { status: error.status || 500 });
   }
 }
