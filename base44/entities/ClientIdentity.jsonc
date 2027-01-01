@@ -1,0 +1,106 @@
+{
+  "name": "ClientIdentity",
+  "type": "object",
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "description": "Event this identity belongs to"
+    },
+    "contact_id": {
+      "type": "string",
+      "description": "Event contact id; empty for older contacts without one"
+    },
+    "contact_name": {
+      "type": "string",
+      "description": "Contact name when saved"
+    },
+    "phone": {
+      "type": "string",
+      "description": "Contact phone when saved"
+    },
+    "id_number": {
+      "type": "string",
+      "description": "Identity number entered by the office"
+    },
+    "id_type": {
+      "type": "string",
+      "enum": [
+        "il",
+        "passport"
+      ],
+      "description": "il = Israeli ID or company number"
+    },
+    "image_uri": {
+      "type": "string",
+      "description": "Private file URI of the encrypted ID photo; never a public URL"
+    },
+    "image_key": {
+      "type": "string",
+      "description": "Key of the encrypted photo; erasing it makes the photo unreadable"
+    },
+    "image_type": {
+      "type": "string",
+      "description": "image/jpeg or image/png"
+    },
+    "image_file_id": {
+      "type": "string",
+      "description": "Platform file id, when the platform returns one"
+    },
+    "image_uploaded_at": {
+      "type": "string",
+      "description": "When the photo was uploaded"
+    },
+    "updated_by_user_id": {
+      "type": "string",
+      "description": "Administrator who last changed the office fields"
+    },
+    "signed_id_number": {
+      "type": "string",
+      "description": "Identity number entered by the signer"
+    },
+    "signed_id_type": {
+      "type": "string",
+      "enum": [
+        "il",
+        "passport"
+      ]
+    },
+    "signed_name": {
+      "type": "string",
+      "description": "Name typed by the signer"
+    },
+    "signed_at": {
+      "type": "string",
+      "description": "When it was signed"
+    },
+    "agreement_id": {
+      "type": "string",
+      "description": "Agreement the signer's number came from"
+    }
+  },
+  "required": [
+    "event_id"
+  ],
+  "rls": {
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

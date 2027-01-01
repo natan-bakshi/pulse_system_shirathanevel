@@ -105,6 +105,14 @@
     "payer_phone": {
       "type": "string"
     },
+    "payer_identifier": {
+      "type": "string",
+      "description": "Identity or company number for the invoice"
+    },
+    "payer_identifier_type": {
+      "type": "string",
+      "enum": ["il", "passport"]
+    },
     "payer_email": {
       "type": "string"
     },

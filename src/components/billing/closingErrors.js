@@ -17,6 +17,7 @@ const errors={
  'קוד האימות פג תוקף':'The code has expired. You can request a new one.',
  'נדרש אימות מחדש':'Please verify again to continue.',
  'יש למלא את שם החותם':'Please enter the name of the person signing.',
+ 'יש להזין תעודת זהות תקינה, או לסמן דרכון ולהזין את מספרו. אם השדה אינו מופיע, יש לרענן את העמוד':'Please enter a valid ID number, or choose passport and enter its number. If the field is missing, refresh the page.',
  'נדרשת חתימה מצוירת':'Please add your signature with a finger or mouse.',
  'חתימה לא תקינה':'We could not read that signature. Please sign again.',
  'נדרשת חתימה ברורה':'Please sign again so we can save it clearly.',

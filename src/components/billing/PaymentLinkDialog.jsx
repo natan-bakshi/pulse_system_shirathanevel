@@ -6,12 +6,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Check, Copy, Loader2 } from "lucide-react";
 import PaymentLinkChannelPicker from "@/components/billing/PaymentLinkChannelPicker";
+import IdentityField, { identityReady } from "@/components/billing/IdentityField";
+import { amountNeedsIdentity } from "../../../base44/shared/clientIdentityRules.js";
 import DialogLanguageToggle from "@/components/billing/DialogLanguageToggle";
 import { billingText, feeLabelForLang } from "@/components/billing/billingI18n";
 import { calcProcessingFee } from "@/components/billing/clearingUtils";
 import {paymentLinkDeliveryNotice} from './paymentLinkDeliveryNotice';
 
-const emptyForm = { fullName: "", phone: "", email: "", description: "", amount: "", isInterestedInInvoice: true };
+const emptyForm = { fullName: "", phone: "", email: "", identifier: "", identifierType: "il", description: "", amount: "", isInterestedInInvoice: true };
 
 // שליחת דרישת תשלום בקישור - סליקה כללית שאינה משויכת לאירוע.
 export default function PaymentLinkDialog({ open, onOpenChange, settings = {}, onSend, loading, result, onReset }) {
@@ -36,7 +38,8 @@ export default function PaymentLinkDialog({ open, onOpenChange, settings = {}, o
   const feeLabel = feeLabelForLang(settings, lang);
   const needsPhone = via === "whatsapp" || via === "both";
   const needsEmail = via === "email" || via === "both";
-  const canSubmit = !loading && form.fullName.trim() && form.description.trim() && amount > 0 && (!needsPhone || form.phone.trim()) && (!needsEmail || form.email.trim());
+  const identityRequired = amountNeedsIdentity(amount + fee.amount, "ILS", settings);
+  const canSubmit = !loading && identityReady(form, identityRequired) && form.fullName.trim() && form.description.trim() && amount > 0 && (!needsPhone || form.phone.trim()) && (!needsEmail || form.email.trim());
 
   const copyLink = async () => {
     await navigator.clipboard.writeText(result.paymentLink);
@@ -74,6 +77,7 @@ export default function PaymentLinkDialog({ open, onOpenChange, settings = {}, o
             <div><Label htmlFor="link-description">{text.description}</Label><Input id="link-description" value={form.description} onChange={(event) => set("description", event.target.value)} placeholder={text.descriptionPlaceholder} /></div>
             <div><Label htmlFor="link-amount">{text.amountToCharge} (₪)</Label><Input id="link-amount" type="number" inputMode="decimal" dir="ltr" value={form.amount} onChange={(event) => set("amount", event.target.value)} /></div>
             <PaymentLinkChannelPicker via={via} onChangeVia={setVia} phone={form.phone} onChangePhone={(value) => set("phone", value)} email={form.email} onChangeEmail={(value) => set("email", value)} lang={lang} />
+            {identityRequired && <IdentityField value={form} onChange={setForm} required lang={lang} />}
             <label className="flex items-center gap-2"><Checkbox checked={form.isInterestedInInvoice} onCheckedChange={(value) => set("isInterestedInInvoice", value === true)} /><span className="text-sm">{text.sendInvoiceToClient}</span></label>
             {fee.amount > 0 && <p className="rounded-lg bg-gray-50 p-3 text-sm text-gray-700">{feeLabel}: ₪{fee.amount.toLocaleString()} · {text.totalDue}: ₪{(amount + fee.amount).toLocaleString()}</p>}
           </div>

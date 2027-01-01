@@ -1,4 +1,5 @@
 import {replacementMessage,renewalMessage,entryMessage} from '../../base44/shared/agreementLink.ts';
+import {normalizeIdentity} from '../../base44/shared/clientIdentityRules.js';
 import LinkedText from "@/components/billing/LinkedText";
 import ClosingIntroduction from "@/components/billing/ClosingIntroduction";
 import {securityExplanation,outstandingClosingSteps} from "@/components/billing/closingGuidance";
@@ -57,6 +58,8 @@ export default function EventClosing(){
  const [isAdmin,setIsAdmin]=useState(false),[adminPassword,setAdminPassword]=useState("");
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[info,setInfo]=useState("");
  const [name,setName]=useState(""),[role,setRole]=useState(""),[strokes,setStrokes]=useState([]),[accepted,setAccepted]=useState({});
+ const [idNumber,setIdNumber]=useState(''),[idType,setIdType]=useState('il');
+ const identity=normalizeIdentity(idNumber,idType);
  const [invalidLink,setInvalidLink]=useState('');
  const entering=!agreement&&!!auth.current.entry;
  const call=useCallback(async(action,body={})=>{
@@ -144,10 +147,16 @@ export default function EventClosing(){
    </label>)}</section>
    {!agreement.signed_at?<section className="space-y-4 border-t pt-5"><h2 className="text-xl font-semibold">{t.signature}</h2>
     <label className="block">{t.name}<input className={field} value={name} onChange={e=>setName(e.target.value)}/></label>
+    <div className="space-y-2">
+     <label className="block">{idType==="passport"?t.passport:t.idNumber}<input className={field} dir="ltr" required aria-required="true" autoComplete="off" inputMode={idType==="passport"?"text":"numeric"} maxLength={24} value={idNumber} aria-invalid={!!idNumber&&!identity} aria-describedby="signer-id-help" onChange={e=>setIdNumber(e.target.value)}/></label>
+     {idNumber.replace(/\D/g,"").length>=(idType==="passport"?5:9)&&!identity&&<p role="alert" className="text-sm text-red-800">{t.idInvalid}</p>}
+     <label className="flex items-center gap-3 text-sm"><input type="checkbox" className="w-5 h-5" checked={idType==="passport"} onChange={e=>setIdType(e.target.checked?"passport":"il")}/>{t.usePassport}</label>
+     <p id="signer-id-help" className="text-sm text-stone-500">{t.idHelp}</p>
+    </div>
     <label className="block">{t.role}<input className={field} value={role} onChange={e=>setRole(e.target.value)}/></label>
     <p className="text-sm">{t.signHelp}</p>
          <SignaturePad onChange={setStrokes} clearLabel={t.clear}/>
-    <Button className="w-full bg-red-900" disabled={busy||name.trim().length<2||!strokes.length||view.clauses.some(c=>!accepted[c.code])} onClick={()=>run(async()=>{const a=await call("sign",{name,role,strokes,accepted,language,contentHash:agreement.content_hash});setAgreement(a);setInfo(language==="en"?"Your signature is saved. You can now complete the closing requirements.":"החתימה נשמרה. אפשר כעת להשלים את דרישות סגירת האירוע.");})}>{busy?t.saving:t.sign}</Button>
+    <Button className="w-full bg-red-900" disabled={busy||name.trim().length<2||!identity||!strokes.length||view.clauses.some(c=>!accepted[c.code])} onClick={()=>run(async()=>{const a=await call("sign",{name,role,id_number:idNumber,id_type:idType,strokes,accepted,language,contentHash:agreement.content_hash});setAgreement(a);setInfo(language==="en"?"Your signature is saved. You can now complete the closing requirements.":"החתימה נשמרה. אפשר כעת להשלים את דרישות סגירת האירוע.");})}>{busy?t.saving:t.sign}</Button>
    </section>:<ClosingStatus {...statusActions}/>}
   </>}
   {busy&&<p role="status">{t.working}</p>}

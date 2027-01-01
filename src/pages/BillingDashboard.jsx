@@ -65,7 +65,7 @@ export default function BillingDashboard() {
   const startGeneralClearing = async (form) => {
     setStartingClearing(true);
     try {
-      const { data } = await base44.functions.invoke('invoice4uCreateClearingRequest', { amount: form.amount, description: form.description, language: form.language, payer: { fullName: form.fullName, phone: form.phone, email: form.email, isInterestedInInvoice: form.isInterestedInInvoice } });
+      const { data } = await base44.functions.invoke('invoice4uCreateClearingRequest', { amount: form.amount, description: form.description, language: form.language, payer: { fullName: form.fullName, phone: form.phone, email: form.email, identifier: form.identifier, identifierType: form.identifierType, isInterestedInInvoice: form.isInterestedInInvoice } });
       if (data?.redirectUrl) window.location.href = data.redirectUrl;
     } catch (error) {
       alert("לא ניתן לפתוח סליקה: " + (error.response?.data?.error || error.message));
@@ -75,7 +75,7 @@ export default function BillingDashboard() {
   const sendGeneralPaymentLink = async (form) => {
     setSendingLink(true);
     try {
-      const { data } = await base44.functions.invoke('invoice4uCreateClearingRequest', { amount: form.amount, description: form.description, language: form.language, mode: "link", sendLink: { via: form.via, phone: form.phone, email: form.email }, payer: { fullName: form.fullName, phone: form.phone, email: form.email, isInterestedInInvoice: form.isInterestedInInvoice } });
+      const { data } = await base44.functions.invoke('invoice4uCreateClearingRequest', { amount: form.amount, description: form.description, language: form.language, mode: "link", sendLink: { via: form.via, phone: form.phone, email: form.email }, payer: { fullName: form.fullName, phone: form.phone, email: form.email, identifier: form.identifier, identifierType: form.identifierType, isInterestedInInvoice: form.isInterestedInInvoice } });
       if (data?.error) throw new Error(data.error);
       setPaymentLinkResult({ paymentLink:data.paymentLink, sentVia:data.sentVia||[], queuedVia:data.queuedVia||[], failures:data.failures||[], manual_review_required:data.manual_review_required===true });
       queryClient.invalidateQueries({ queryKey: ["generalPayments"] });
@@ -185,7 +185,7 @@ export default function BillingDashboard() {
         {showGeneralClearing && <GeneralClearingDialog open onOpenChange={setShowGeneralClearing} settings={settings} onStart={startGeneralClearing} loading={startingClearing} />}
         {documentToShare && <ShareDocumentDialog document={documentToShare} onClose={() => setDocumentToShare(null)} onConfirm={shareDocument} loading={isSharing} contacts={shareContacts} />}
         {showPaymentLink && <PaymentLinkDialog open onOpenChange={setShowPaymentLink} settings={settings} onSend={sendGeneralPaymentLink} loading={sendingLink} result={paymentLinkResult} onReset={() => setPaymentLinkResult(null)} />}
-        {manualDocumentType && <ManualDocumentDialog open initialType={manualDocumentType} onOpenChange={(open) => !open && setManualDocumentType(null)} events={events} vatPercent={Number(settings.vat_rate) || 18} onCreated={onDocumentCreated} />}
+        {manualDocumentType && <ManualDocumentDialog open initialType={manualDocumentType} onOpenChange={(open) => !open && setManualDocumentType(null)} events={events} settings={settings} vatPercent={Number(settings.vat_rate) || 18} onCreated={onDocumentCreated} />}
       </Suspense>
     </div>
   );

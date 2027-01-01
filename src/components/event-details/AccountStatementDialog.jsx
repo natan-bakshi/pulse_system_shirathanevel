@@ -68,7 +68,8 @@ export default function AccountStatementDialog({eventId,contacts=[],onOpenChange
    const next=await load();
    if(['ready','self'].includes(next.linkState))setMessage('קישור התשלום צורף למסמך. לא נשלחה הודעה ללקוח.');
    else setError('קישור התשלום אינו זמין כרגע. יש לבדוק את מצב התשלומים.');
-  }catch{
+  }catch(e){
+   if(e.response?.data?.identity_required){setError(e.response.data.error+'. '+t('אפשר להוסיף אותה בכרטיס אנשי הקשר של האירוע.'));return;}
    setSnapshot(null);
    try{const next=await load();if(['ready','self'].includes(next.linkState)){onLinkPrepared?.();setMessage('קישור התשלום צורף למסמך. לא נשלחה הודעה ללקוח.');return;}}catch{/* retry preview manually */}
    setError('לא ניתן להכין קישור כרגע. מצב התשלומים נבדק מחדש; אין ליצור בקשה נוספת לפני בירור.');

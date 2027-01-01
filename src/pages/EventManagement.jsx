@@ -143,6 +143,7 @@ export default function EventManagement() {
         if (window.confirm(t("האם אתה בטוח שברצונך למחוק אירוע זה?"))) {
             try {
                 await base44.entities.Event.delete(eventId);
+                await base44.functions.invoke('clientIdentity', { action: 'purge', eventId }).catch(() => console.error('Identity cleanup failed'));
             } catch (error) {
                 // If already deleted (not found), just refresh
                 const errorMsg = error.message || JSON.stringify(error);

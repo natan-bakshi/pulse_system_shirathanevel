@@ -683,6 +683,7 @@ function EventDetailsBody() {
       
       // Delete the event itself
       await base44.entities.Event.delete(eventId);
+      await base44.functions.invoke('clientIdentity', { action: 'purge', eventId }).catch(() => console.error('Identity cleanup failed'));
       
       // Navigate back to event management
       navigate(createPageUrl('EventManagement'));
@@ -2323,7 +2324,7 @@ function EventDetailsBody() {
         <AccountStatementDialog key={eventId+':'+accountStatementLanguage} eventId={eventId} contacts={getClientContacts(event)} language={accountStatementLanguage} onLanguageChange={setAccountStatementLanguage} onReviewEnglish={(fields,samples)=>{accountTranslationReview.current=true;setShowAccountStatement(false);setEnglishQuoteMissingFields(fields);setEnglishQuoteVisibleSamples(samples);setShowEnglishQuoteDialog(true);}} onOpenChange={setShowAccountStatement} onLinkPrepared={()=>{void queryClient.invalidateQueries({queryKey:['payments',eventId]});}}/>
       </React.Suspense>}
       <ExportDialog open={showExportDialog} onOpenChange={setShowExportDialog} exportOptions={exportOptions} setExportOptions={setExportOptions} onConfirmExport={handleConfirmExport} />
-      <PaymentDialog savingPayment={savingPayment} open={showPaymentDialog} onOpenChange={setShowPaymentDialog} paymentForm={paymentForm} setPaymentForm={setPaymentForm} onAddPayment={handleAddPayment} onUploadReceipt={handleUploadReceipt} uploadingReceipt={uploadingReceipt} eventPrimaryCurrency={event?.primary_currency || 'ILS'} exchangeRate={(() => { const r = appSettings.find(s => s.setting_key === 'usd_ils_exchange_rate'); return r ? parseFloat(r.setting_value) || 3.6 : 3.6; })()} />
+      <PaymentDialog payments={payments} settings={billingSettings} savingPayment={savingPayment} open={showPaymentDialog} onOpenChange={setShowPaymentDialog} paymentForm={paymentForm} setPaymentForm={setPaymentForm} onAddPayment={handleAddPayment} onUploadReceipt={handleUploadReceipt} uploadingReceipt={uploadingReceipt} eventPrimaryCurrency={event?.primary_currency || 'ILS'} exchangeRate={(() => { const r = appSettings.find(s => s.setting_key === 'usd_ils_exchange_rate'); return r ? parseFloat(r.setting_value) || 3.6 : 3.6; })()} />
       {showClearingDialog && (
         <React.Suspense fallback={null}>
           <ClearingPaymentDialog open onOpenChange={open=>{setShowClearingDialog(open);if(!open)setStatementSelfClearing(false);}} statementSelf={statementSelfClearing} initialLanguage={statementSelfClearing?statementSelfLanguage:undefined} event={event} balance={Math.max(0, Number(financials.balance) || 0)} totalPaid={Number(financials.totalPaid) || 0} settings={billingSettings} isAdmin={isAdmin} onStart={handleStartClearing} loading={isStartingClearing} initialMode={clearingMode} contacts={getEventContactList(event)} linkResult={paymentLinkResult} onResetLinkResult={() => setPaymentLinkResult(null)} />
@@ -2346,6 +2347,7 @@ function EventDetailsBody() {
             payment={payments.find(p => p.id === documentDialogState.paymentId)}
             event={event}
             documentType={documentDialogState.documentType}
+            settings={billingSettings}
             onCreated={handleManualDocumentCreated}
           />
         </React.Suspense>

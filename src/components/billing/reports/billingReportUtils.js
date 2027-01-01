@@ -102,7 +102,7 @@ export function buildReportRows(documents, eventsById) {
         DOCUMENT_TYPE_LABELS[doc.document_type] || doc.document_type || '',
         doc.document_number || '',
         doc.customer_name || '',
-        doc.customer_identifier || '',
+        doc.customer_tax_id || doc.customer_identifier || '',
         event?.event_name || event?.family_name || '',
         DOCUMENT_STATUS_LABELS[doc.status] || doc.status || '',
         num(doc.total_without_tax),

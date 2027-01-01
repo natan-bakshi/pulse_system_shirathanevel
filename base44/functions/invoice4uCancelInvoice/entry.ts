@@ -9,7 +9,7 @@ async function createCreditDocument(base44, environment, token, document, reason
   const referenceType = document.document_type === "invoice" ? 1 : 3;
   const total = Number(document.total);
   // מסמך שהופק ללקוח מזדמן אינו מכיל מזהה לקוח, ולכן מאתרים/יוצרים לקוח לצורך הזיכוי.
-  const clientId = Number(document.customer_identifier) || await invoice4uFindOrCreateCustomer(environment, token, { name: document.customer_name || "לקוח" });
+  const clientId = Number(document.customer_identifier) || await invoice4uFindOrCreateCustomer(environment, token, { name: document.customer_name || "לקוח", identifier: document.customer_tax_id || "" });
   const response = await invoice4uRequest(environment, "CreateDocument", {
     token,
     doc: {
@@ -51,7 +51,7 @@ async function createCreditDocument(base44, environment, token, document, reason
 // שלב ב' בביטול מסמך: קבלה שלילית (החזר כספי) לתיעוד יציאת הכסף, בסטנדרט המקובל.
 async function createRefundReceipt(base44, environment, token, document, reason) {
   const total = Number(document.total);
-  const clientId = Number(document.customer_identifier) || await invoice4uFindOrCreateCustomer(environment, token, { name: document.customer_name || "לקוח" });
+  const clientId = Number(document.customer_identifier) || await invoice4uFindOrCreateCustomer(environment, token, { name: document.customer_name || "לקוח", identifier: document.customer_tax_id || "" });
   const response = await invoice4uRequest(environment, "CreateDocument", {
     token,
     doc: {
