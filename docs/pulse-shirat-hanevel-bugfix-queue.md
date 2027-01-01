@@ -39,7 +39,7 @@
 
 | מזהה | נושא | עדיפות | סטטוס | אימות | המשך |
 |---|---|---|---|---|---|
-| FIX-010 | מסך לבן בעריכת סטטוס שיבוץ ובפרטי נסיעה בלוח האירועים | P0 | **תוקן ונבדק עם נתוני דמה; ממתין לאישור פרסום** | שוחזר לפני התיקון ונעלם אחריו; ראו פירוט | פרסום באישור נתן ובדיקה בטלפון |
+| FIX-010 | מסך לבן בעריכת סטטוס שיבוץ ובפרטי נסיעה בלוח האירועים | P0 | **פורסם 2026-12-29** | שוחזר לפני התיקון ונעלם אחריו; ראו פירוט | פרסום באישור נתן ובדיקה בטלפון |
 | FIX-008 | ביטול אירוע או שיבוץ אינו מודיע לכל הספקים | P0 | **פורסם 2026-12-24 22:48Z; ממתין לאימות חי** | 13 בדיקות חדשות; ראו פירוט | בדיקה חיה: ביטול אירוע וביטול שיבוץ עם ספק בדיקה, באישור נתן |
 | FIX-009 | מיקום התייצבות לכל שירות ועריכת שירותים מסודרת | P2 | **פורסם 2026-12-25 16:13; ממתין לאימות חי** | בדיקות חדשות וצילומי מסך עם נתוני דוגמה; ראו פירוט | בדיקה חיה עם ספק בדיקה |
 | FIX-005 | דחיית שיבוץ בידי ספק ב-Pulse/WhatsApp אינה מתריעה למנהלים | P1 | **כשל קבלה אומת; סבב 2 תוקן, נבדק ונשלח לפרסום; ממתין לאימות חי חדש** | דחיית Green 2026-11-03 08:52Z נשמרה ללא הודעת מנהל; 1,153/1,153 בדיקות; checkpoint 6ae9b32e9cd4e113241bc12b; version ready 106ab852 | לבדוק דחיית WhatsApp חדשה: הודעה לשני המנהלים ורישום בתור/התראות |
@@ -475,4 +475,4 @@
 - Photos are encrypted before the private upload, with a key per photo in the record. Erasing the key makes the photo unreadable; `DeleteFile` is also tried, but the platform documents it as a preview feature. Daily workflow `cleanupIdentityPhotos`.
 - Server rules: `clientIdentityRules.js` (pure) and `clientIdentity.ts`. Applies to invoice, invoice/receipt and receipt, card payment pages, payment links and stored cards. Agreements signed earlier without an ID are not blocked at the deposit.
 - Open: whether Invoice4U's clearing request has a customer ID field is unverified, so stored-card documents carry the number in the comments. `ClientIdentity` is not part of the Drive backup.
-- Status: CODE done. TEST: see `docs/agent-log.md`. DATA: none touched. PROD: not published, owner approval needed. USER: pending.
+- Status: CODE done. TEST: see `docs/agent-log.md`. DATA: none touched. PROD: the owner approved merge and publish on 2027-01-01; live checks are recorded in the PR. USER: pending. The cash warning text is the short wording the owner chose the same day.
